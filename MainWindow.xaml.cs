@@ -1,0 +1,623 @@
+﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using LNX.Models;
+using LNX.Services;
+
+namespace LNX;
+
+public partial class MainWindow : Window
+{
+    private const int GWL_STYLE = -16;
+    private const int WS_MAXIMIZEBOX = 0x00010000;
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    private readonly ObservableCollection<CleanupOption> _cleanupOptions = [];
+    private readonly ObservableCollection<SystemFolderItem> _systemFolders = [];
+    private readonly ObservableCollection<SteamAccountItem> _steamAccounts = [];
+
+    private string _selectedBrowserTag = "All";
+    private BrowserHistoryMode _historyMode = BrowserHistoryMode.All;
+    private bool _isInitializing = true;
+
+    private static readonly SolidColorBrush RedBrush = MakeBrush("#EF4444");
+    private static readonly SolidColorBrush GreenBrush = MakeBrush("#22C55E");
+    private static readonly SolidColorBrush YellowBrush = MakeBrush("#F59E0B");
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        SourceInitialized += OnSourceInitialized;
+
+        InitCleanupOptions();
+        InitSystemFolders();
+        SteamAccountsControl.ItemsSource = _steamAccounts;
+
+        ApplyLocalization();
+        RefreshStatusBadges();
+        RefreshSystemToggles();
+        RefreshDetectedBrowsers();
+        RefreshDrives();
+        _ = RefreshSteamAccountsAsync();
+
+        _isInitializing = false;
+    }
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        int style = GetWindowLong(hwnd, GWL_STYLE);
+        SetWindowLong(hwnd, GWL_STYLE, style & ~WS_MAXIMIZEBOX);
+    }
+
+    private void InitCleanupOptions()
+    {
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.ExecutedProgramsList, IsEnabled = true });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.Shellbags, IsEnabled = true });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.Recent, IsEnabled = true });
+        _cleanupOptions.Add(new CleanupOption
+        {
+            Category = CleanupCategory.Prefetch,
+            RequiresAdmin = true,
+            IsEnabled = CleanerService.IsAdministrator()
+        });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.BrowserHistory, IsEnabled = true });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.LastActivityView, IsEnabled = true });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.RecycleBin, IsEnabled = false });
+
+        CleanupCardsControl.ItemsSource = _cleanupOptions;
+    }
+
+    private void InitSystemFolders()
+    {
+        _systemFolders.Clear();
+        foreach (var item in SystemFoldersService.CreateDefaultItems())
+            _systemFolders.Add(item);
+
+        SystemFoldersControl.ItemsSource = _systemFolders;
+    }
+
+    private void ApplyLocalization()
+    {
+        bool isAdmin = CleanerService.IsAdministrator();
+
+        NavCleanup.Content = Loc.T("Очистка", "Cleanup");
+        NavSystemFolders.Content = Loc.T("Системные папки", "System folders");
+        NavDisks.Content = Loc.T("Диски", "Disks");
+        NavSteam.Content = "Steam";
+        NavSettings.Content = Loc.T("Настройки", "Settings");
+        NavAbout.Content = Loc.T("О программе", "About");
+
+        CleanupHeaderTitle.Text = Loc.T("Очистка", "Cleanup");
+        CleanButton.Content = Loc.T("Очистить", "Clean");
+        LogTitleText.Text = Loc.T("Журнал", "Log");
+        ClearLogButton.Content = Loc.T("Очистить", "Clear");
+
+        SystemFoldersHeaderTitle.Text = Loc.T("Системные папки", "System folders");
+        CleanSystemFoldersButton.Content = Loc.T("Очистить", "Clean");
+
+        DisksHeaderTitle.Text = Loc.T("Диски", "Disks");
+        RefreshDrivesButton.Content = Loc.T("Обновить", "Refresh");
+        CleanUsbHistoryButton.Content = Loc.T("Очистить USB-историю", "Clean USB History");
+        RestartExplorerCheckBox.Content = Loc.T(
+            "Перезапускать Проводник для мгновенного скрытия/раскрытия",
+            "Restart Explorer for instant hide/unhide");
+
+        RefreshSteamButton.Content = Loc.T("Обновить", "Refresh");
+        CleanSteamButton.Content = Loc.T("Очистить", "Clean");
+        SteamEmptyText.Text = Loc.T("Аккаунты Steam не найдены.", "No Steam accounts found.");
+
+        SettingsHeaderTitle.Text = Loc.T("Настройки", "Settings");
+        BasicCleanupTitle.Text = Loc.T("Базовая очистка", "Basic Cleanup");
+        BasicCleanupDesc.Text = Loc.T(
+            "Очистка Корзины + выбранного режима History браузера.",
+            "Empties Recycle Bin + selected browser History mode.");
+        BasicCleanupButton.Content = Loc.T("Базовая очистка", "Basic Cleanup");
+
+        ThemeLabel.Text = Loc.T("Тема оформления", "Theme");
+        ThemeSystemItem.Content = Loc.T("Системная", "System");
+        ThemeLightItem.Content = Loc.T("Светлая", "Light");
+        ThemeDarkItem.Content = Loc.T("Тёмная", "Dark");
+
+        BrowserLabel.Text = Loc.T("Браузер", "Browser");
+        BrowserAllItem.Content = Loc.T("Все браузеры", "All Browsers");
+
+        HistoryModeLabel.Text = Loc.T("Режим очистки History", "History Cleanup Mode");
+        HistoryAllItem.Content = Loc.T("Всё (история + загрузки)", "All (history + downloads)");
+        HistoryVisitsItem.Content = Loc.T("Только история посещений", "History only");
+        HistoryDownloadsItem.Content = Loc.T("Только история загрузок", "Downloads only");
+
+        DisableRecentTitle.Text = Loc.T("Отключить Recent", "Disable Recent");
+        DisablePrefetchTitle.Text = Loc.T("Отключить Prefetch и SysMain", "Disable Prefetch & SysMain");
+        DisablePrefetchDesc.Text = Loc.T("EnablePrefetcher=0 (нужны права администратора)",
+                                         "EnablePrefetcher=0 (administrator required)");
+
+        ElevateButton.Content = Loc.T("Запуск от админа", "Run as Admin");
+        RightsLabelPrefix.Text = Loc.T("Права: ", "Rights: ");
+
+        AboutHeaderTitle.Text = Loc.T("О программе", "About");
+        AboutVersionLabel.Text = Loc.T("Версия:", "Version:");
+        AboutCreatorLabel.Text = Loc.T("Создатель:", "Creator:");
+        AboutRepoLabel.Text = Loc.T("GitHub репозиторий:", "GitHub repository:");
+
+        foreach (var f in _systemFolders)
+        {
+            f.Title = f.Kind switch
+            {
+                SystemFolderKind.Prefetch => "Prefetch",
+                SystemFolderKind.Recent => "Recent",
+                SystemFolderKind.CrashDumps => "CrashDumps",
+                SystemFolderKind.Downloads => Loc.T("Загрузки", "Downloads"),
+                SystemFolderKind.Temp => "Temp",
+                SystemFolderKind.ReportArchive => "ReportArchive",
+                _ => f.Kind.ToString()
+            };
+            if (string.IsNullOrEmpty(f.StatusText) || f.StatusText is "Готов" or "Ready")
+                f.StatusText = Loc.T("Готов", "Ready");
+        }
+
+        foreach (var opt in _cleanupOptions)
+        {
+            switch (opt.Category)
+            {
+                case CleanupCategory.ExecutedProgramsList:
+                    opt.Title = "ExecutedProgramsList";
+                    opt.Description = Loc.T(
+                        "Очистка следов запуска EXE: UserAssist, MUICache, AppCompatFlags, RunMRU и BAM.",
+                        "Clears executed app traces: UserAssist, MUICache, AppCompatFlags, RunMRU & BAM.");
+                    break;
+                case CleanupCategory.Shellbags:
+                    opt.Title = "Shellbags";
+                    opt.Description = Loc.T(
+                        "Удаление кэша открытых и удалённых папок Проводника (BagMRU / Bags).",
+                        "Removes cached Explorer folder & deleted path history (BagMRU / Bags).");
+                    break;
+                case CleanupCategory.Recent:
+                    opt.Title = "Recent";
+                    opt.Description = Loc.T(
+                        "Очистка недавних файлов, Jump Lists и ветки RecentDocs.",
+                        "Deletes recent file shortcuts, Jump Lists and RecentDocs.");
+                    break;
+                case CleanupCategory.Prefetch:
+                    opt.Title = "Prefetch";
+                    opt.Description = Loc.T(
+                        "Удаление .pf файлов предзагрузки из C:\\Windows\\Prefetch.",
+                        "Removes .pf prefetch files from C:\\Windows\\Prefetch.");
+                    break;
+                case CleanupCategory.BrowserHistory:
+                    opt.Title = "History";
+                    opt.Description = Loc.T(
+                        "Удаление истории посещений и/или загрузок выбранного браузера.",
+                        "Clears browsing history and/or downloads of selected browser.");
+                    break;
+                case CleanupCategory.LastActivityView:
+                    opt.Title = "LastActivityView";
+                    opt.Description = Loc.T(
+                        "Очистка следов игр и программ: FeatureUsage, Direct3D, MRU, Recent, WER и EventLog.",
+                        "Clears game & app traces: FeatureUsage, Direct3D, MRU, Recent, WER & EventLog.");
+                    break;
+                case CleanupCategory.RecycleBin:
+                    opt.Title = Loc.T("Корзина", "Recycle Bin");
+                    opt.Description = Loc.T(
+                        "Полная очистка Корзины Windows на всех дисках.",
+                        "Empties Windows Recycle Bin across all drives.");
+                    break;
+            }
+
+            if (string.IsNullOrEmpty(opt.StatusText) || opt.StatusText is "Готов" or "Ready")
+                opt.StatusText = Loc.T("Готов", "Ready");
+
+            if (opt.Category == CleanupCategory.BrowserHistory)
+            {
+                opt.ModifierBrush = YellowBrush;
+                opt.ModifierTooltip = Loc.T(
+                    "Выберите в Настройках, что удалять (историю, загрузки или всё).",
+                    "Choose in Settings what to delete (history, downloads, or all).");
+            }
+            else if (opt.RequiresAdmin && !isAdmin)
+            {
+                opt.ModifierBrush = RedBrush;
+                opt.ModifierTooltip = Loc.T(
+                    "Необходимо запустить приложение от имени администратора.",
+                    "Administrator privileges are required for this module.");
+            }
+            else
+            {
+                opt.ModifierBrush = GreenBrush;
+                opt.ModifierTooltip = Loc.T(
+                    "Доступно для очистки с текущими правами.",
+                    "Available with current privileges.");
+            }
+        }
+    }
+
+    private void RefreshStatusBadges()
+    {
+        bool isAdmin = CleanerService.IsAdministrator();
+        if (isAdmin)
+        {
+            AdminStatusTitle.Text = Loc.T("Полные права (Admin)", "Admin Mode");
+            AdminStatusDesc.Text = Loc.T("Все функции доступны.", "All modules unlocked.");
+            ElevateButton.Visibility = Visibility.Collapsed;
+            RightsBadgeText.Text = Loc.T("Полные", "Full");
+            RightsBadgeText.Foreground = GreenBrush;
+        }
+        else
+        {
+            AdminStatusTitle.Text = Loc.T("Обычные права", "Standard Mode");
+            AdminStatusDesc.Text = Loc.T("Prefetch, BAM и USBSTOR требуют админа.",
+                                         "Prefetch, BAM & USBSTOR need admin.");
+            ElevateButton.Visibility = Visibility.Visible;
+            RightsBadgeText.Text = Loc.T("Обычные", "Standard");
+            RightsBadgeText.Foreground = RedBrush;
+        }
+
+        bool recentDisabled = SystemSettingsService.IsRecentDisabled();
+        RecentBadgeText.Text = recentDisabled ? "Disable" : "Enable";
+        RecentBadgeText.Foreground = recentDisabled ? RedBrush : GreenBrush;
+
+        bool prefetchDisabled = SystemSettingsService.IsPrefetchDisabled();
+        PrefetchBadgeText.Text = prefetchDisabled ? "Disable" : "Enable";
+        PrefetchBadgeText.Foreground = prefetchDisabled ? RedBrush : GreenBrush;
+    }
+
+    private void RefreshSystemToggles()
+    {
+        DisableRecentSwitch.IsChecked = SystemSettingsService.IsRecentDisabled();
+        DisablePrefetchSwitch.IsChecked = SystemSettingsService.IsPrefetchDisabled();
+    }
+
+    private void RefreshDetectedBrowsers()
+    {
+        var targets = CleanerService.GetBrowserHistoryTargets(_selectedBrowserTag);
+        if (targets.Count == 0)
+        {
+            DetectedBrowsersText.Text = Loc.T("Файлы History не найдены.", "No History files detected.");
+            return;
+        }
+
+        var sb = new StringBuilder();
+        foreach (var (browser, path, _) in targets)
+            sb.AppendLine($"[{browser}] {path}");
+
+        DetectedBrowsersText.Text = sb.ToString().TrimEnd();
+    }
+
+    private void RefreshDrives()
+    {
+        DrivesListControl.ItemsSource = MemoryDriveService.GetDrives();
+    }
+
+    private async Task RefreshSteamAccountsAsync()
+    {
+        _steamAccounts.Clear();
+        var list = await Task.Run(SteamService.GetAccounts);
+
+        foreach (var acc in list)
+            _steamAccounts.Add(acc);
+
+        SteamEmptyText.Visibility = _steamAccounts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        foreach (var acc in _steamAccounts.Where(a => a.Avatar == null).ToList())
+        {
+            var remote = await SteamService.FetchRemoteAvatarAsync(acc.SteamId64);
+            if (remote != null)
+            {
+                int idx = _steamAccounts.IndexOf(acc);
+                if (idx >= 0)
+                {
+                    _steamAccounts[idx] = new SteamAccountItem
+                    {
+                        SteamId64 = acc.SteamId64,
+                        AccountName = acc.AccountName,
+                        PersonaName = acc.PersonaName,
+                        Initials = acc.Initials,
+                        Avatar = remote
+                    };
+                }
+            }
+        }
+    }
+
+    private bool ConfirmCloseBrowsersIfRunning()
+    {
+        var running = CleanerService.GetRunningTargetBrowsers(_selectedBrowserTag);
+        if (running.Count == 0)
+            return true;
+
+        string list = string.Join(", ", running);
+        string msg = Loc.T(
+            $"Обнаружены запущенные браузеры: {list}.\nДля очистки History их необходимо закрыть.\n\nПродолжить и закрыть браузеры?",
+            $"Running browsers detected: {list}.\nThey must be closed to clean History.\n\nContinue and close browsers?");
+
+        var answer = MessageBox.Show(msg, "Trace Zero", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.OK)
+        {
+            AppendLog(Loc.T("Операция отменена пользователем.", "Operation cancelled by user."));
+            return false;
+        }
+
+        CleanerService.CloseBrowserProcesses(_selectedBrowserTag, AppendLog);
+        return true;
+    }
+
+    private void AppendLog(string message)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            CleanupLogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
+            CleanupLogBox.ScrollToEnd();
+        });
+    }
+
+    private void OnNavigationChanged(object sender, RoutedEventArgs e)
+    {
+        if (CleanupView == null) return;
+
+        CleanupView.Visibility = NavCleanup.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SystemFoldersView.Visibility = NavSystemFolders.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        DisksView.Visibility = NavDisks.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SteamView.Visibility = NavSteam.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        SettingsView.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        AboutView.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+
+        if (NavDisks.IsChecked == true)
+            RefreshDrives();
+        else if (NavSteam.IsChecked == true)
+            _ = RefreshSteamAccountsAsync();
+        else if (NavSettings.IsChecked == true)
+        {
+            RefreshStatusBadges();
+            RefreshDetectedBrowsers();
+        }
+    }
+
+    private async void OnCleanClick(object sender, RoutedEventArgs e)
+    {
+        var selected = _cleanupOptions.Where(x => x.IsEnabled).ToList();
+        if (selected.Count == 0)
+        {
+            MessageBox.Show(
+                Loc.T("Включите хотя бы один модуль.", "Enable at least one module."),
+                "Trace Zero", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (selected.Any(x => x.Category == CleanupCategory.BrowserHistory) && !ConfirmCloseBrowsersIfRunning())
+            return;
+
+        CleanButton.IsEnabled = false;
+        CleanupProgress.Visibility = Visibility.Visible;
+        CleanupProgress.Value = 0;
+
+        string browserTag = _selectedBrowserTag;
+        BrowserHistoryMode mode = _historyMode;
+
+        AppendLog(Loc.T($"=== Старт очистки ({selected.Count}) ===", $"=== Cleanup started ({selected.Count}) ==="));
+
+        int totalRemoved = 0;
+        int totalFailed = 0;
+
+        for (int i = 0; i < selected.Count; i++)
+        {
+            var option = selected[i];
+            option.StatusText = Loc.T("Очистка...", "Cleaning...");
+
+            var result = await Task.Run(() =>
+                CleanerService.Execute(option.Category, browserTag, mode, AppendLog));
+
+            totalRemoved += result.RemovedItems;
+            totalFailed += result.FailedItems;
+            option.StatusText = result.Summary;
+            CleanupProgress.Value = ((i + 1) * 100.0) / selected.Count;
+        }
+
+        AppendLog(Loc.T($"=== Готово: удалено {totalRemoved}, ошибок {totalFailed} ===",
+                        $"=== Done: removed {totalRemoved}, errors {totalFailed} ==="));
+
+        CleanButton.IsEnabled = true;
+        CleanupProgress.Visibility = Visibility.Collapsed;
+        RefreshDetectedBrowsers();
+    }
+
+    private async void OnCleanSystemFoldersClick(object sender, RoutedEventArgs e)
+    {
+        var selected = _systemFolders.Where(x => x.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            MessageBox.Show(
+                Loc.T("Отметьте хотя бы одну папку.", "Select at least one folder."),
+                "Trace Zero", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        CleanSystemFoldersButton.IsEnabled = false;
+        foreach (var item in selected)
+        {
+            item.StatusText = Loc.T("Очистка...", "Cleaning...");
+            var (_, _, summary) = await Task.Run(() => SystemFoldersService.CleanFolder(item));
+            item.StatusText = summary;
+            AppendLog($"[SystemFolders] {item.Title}: {summary}");
+        }
+        CleanSystemFoldersButton.IsEnabled = true;
+    }
+
+    private async void OnBasicCleanupClick(object sender, RoutedEventArgs e)
+    {
+        if (!ConfirmCloseBrowsersIfRunning())
+            return;
+
+        BasicCleanupButton.IsEnabled = false;
+        BasicCleanupStatusText.Text = Loc.T("Выполняется...", "Running...");
+
+        string browserTag = _selectedBrowserTag;
+        BrowserHistoryMode mode = _historyMode;
+
+        var result = await Task.Run(() =>
+            CleanerService.RunBasicCleanup(browserTag, mode, AppendLog));
+
+        BasicCleanupStatusText.Text = result.Summary;
+        BasicCleanupButton.IsEnabled = true;
+        RefreshDetectedBrowsers();
+    }
+
+    private void OnToggleDriveClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.DataContext is DriveItem item)
+        {
+            bool restartExplorer = RestartExplorerCheckBox.IsChecked == true;
+            var (ok, msg) = MemoryDriveService.ToggleDriveVisibility(item, restartExplorer);
+            DisksStatusText.Text = msg;
+            AppendLog($"[Disks] {msg}");
+            if (ok) RefreshDrives();
+        }
+    }
+
+    private void OnRefreshDrivesClick(object sender, RoutedEventArgs e)
+    {
+        RefreshDrives();
+        DisksStatusText.Text = Loc.T("Список обновлён.", "List refreshed.");
+    }
+
+    private void OnCleanUsbHistoryClick(object sender, RoutedEventArgs e)
+    {
+        var (_, msg) = MemoryDriveService.CleanUsbHistory();
+        DisksStatusText.Text = msg;
+        AppendLog($"[Disks] {msg}");
+    }
+
+    private void OnRefreshSteamClick(object sender, RoutedEventArgs e)
+    {
+        SteamStatusText.Text = "";
+        _ = RefreshSteamAccountsAsync();
+    }
+
+    private async void OnCleanSteamClick(object sender, RoutedEventArgs e)
+    {
+        CleanSteamButton.IsEnabled = false;
+        SteamStatusText.Text = Loc.T("Очистка Steam...", "Cleaning Steam...");
+
+        var (_, msg) = await SteamService.CleanSteamAsync(AppendLog);
+        SteamStatusText.Text = msg;
+        await RefreshSteamAccountsAsync();
+
+        CleanSteamButton.IsEnabled = true;
+    }
+
+    private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox cb && cb.SelectedItem is ComboBoxItem item)
+        {
+            Loc.IsEnglish = item.Tag?.ToString() == "en";
+            if (!_isInitializing)
+            {
+                ApplyLocalization();
+                RefreshStatusBadges();
+                RefreshDetectedBrowsers();
+                RefreshDrives();
+            }
+        }
+    }
+
+    private void OnThemeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox cb && cb.SelectedItem is ComboBoxItem item)
+            ((App)Application.Current).ApplyTheme(item.Tag?.ToString());
+    }
+
+    private void OnBrowserChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox cb && cb.SelectedItem is ComboBoxItem item)
+        {
+            _selectedBrowserTag = item.Tag?.ToString() ?? "All";
+            if (!_isInitializing)
+                RefreshDetectedBrowsers();
+        }
+    }
+
+    private void OnHistoryModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox cb && cb.SelectedItem is ComboBoxItem item)
+        {
+            _historyMode = item.Tag?.ToString() switch
+            {
+                "HistoryOnly" => BrowserHistoryMode.HistoryOnly,
+                "DownloadsOnly" => BrowserHistoryMode.DownloadsOnly,
+                _ => BrowserHistoryMode.All
+            };
+        }
+    }
+
+    private void OnDisableRecentClick(object sender, RoutedEventArgs e)
+    {
+        bool disable = DisableRecentSwitch.IsChecked == true;
+        var (ok, msg) = SystemSettingsService.SetRecentDisabled(disable);
+        if (!ok) DisableRecentSwitch.IsChecked = !disable;
+
+        SystemToggleStatusText.Text = msg;
+        AppendLog(msg);
+        RefreshStatusBadges();
+    }
+
+    private void OnDisablePrefetchClick(object sender, RoutedEventArgs e)
+    {
+        bool disable = DisablePrefetchSwitch.IsChecked == true;
+        var (ok, msg) = SystemSettingsService.SetPrefetchDisabled(disable);
+        if (!ok) DisablePrefetchSwitch.IsChecked = !disable;
+
+        SystemToggleStatusText.Text = msg;
+        AppendLog(msg);
+        RefreshStatusBadges();
+    }
+
+    private void OnRestartAsAdminClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string? exePath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exePath)) return;
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = exePath,
+                UseShellExecute = true,
+                Verb = "runas"
+            });
+
+            Application.Current.Shutdown();
+        }
+        catch (Win32Exception)
+        {
+            AppendLog(Loc.T("Запуск от имени администратора отменён.", "Elevation cancelled."));
+        }
+    }
+
+    private void OnOpenGitHubClick(object sender, RoutedEventArgs e)
+    {
+        Process.Start(new ProcessStartInfo("https://github.com/Rafflynode/Trace-Zero")
+        {
+            UseShellExecute = true
+        });
+    }
+
+    private void OnClearLogClick(object sender, RoutedEventArgs e)
+        => CleanupLogBox.Clear();
+
+    private static SolidColorBrush MakeBrush(string hex)
+    {
+        var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        b.Freeze();
+        return b;
+    }
+}
