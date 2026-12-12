@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <AssemblyName>TraceZero</AssemblyName>
   </PropertyGroup>
 
 </Project>

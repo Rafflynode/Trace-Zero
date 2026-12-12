@@ -63,17 +63,21 @@ public partial class MainWindow : Window
 
     private void InitCleanupOptions()
     {
+        bool isAdmin = CleanerService.IsAdministrator();
+
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.ExecutedProgramsList, IsEnabled = true });
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.Shellbags, IsEnabled = true });
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.Recent, IsEnabled = true });
-        _cleanupOptions.Add(new CleanupOption
-        {
-            Category = CleanupCategory.Prefetch,
-            RequiresAdmin = true,
-            IsEnabled = CleanerService.IsAdministrator()
-        });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.Prefetch, RequiresAdmin = true, IsEnabled = isAdmin });
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.BrowserHistory, IsEnabled = true });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.FullBrowserClear, IsEnabled = false });
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.LastActivityView, IsEnabled = true });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.CliAndRunHistory, IsEnabled = true });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.Notifications, IsEnabled = true });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.WindowsTimeline, IsEnabled = true });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.DnsCache, IsEnabled = true });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.UsnJournal, RequiresAdmin = true, IsEnabled = false });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.ShadowCopies, RequiresAdmin = true, IsEnabled = false });
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.RecycleBin, IsEnabled = false });
 
         CleanupCardsControl.ItemsSource = _cleanupOptions;
@@ -124,6 +128,9 @@ public partial class MainWindow : Window
             "Очистка Корзины + выбранного режима History браузера.",
             "Empties Recycle Bin + selected browser History mode.");
         BasicCleanupButton.Content = Loc.T("Базовая очистка", "Basic Cleanup");
+
+        ClipboardTitle.Text = Loc.T("Буфер обмена", "Clipboard");
+        ClearClipboardButton.Content = Loc.T("Очистить буфер", "Clear Clipboard");
 
         ThemeLabel.Text = Loc.T("Тема оформления", "Theme");
         ThemeSystemItem.Content = Loc.T("Системная", "System");
@@ -201,11 +208,53 @@ public partial class MainWindow : Window
                         "Удаление истории посещений и/или загрузок выбранного браузера.",
                         "Clears browsing history and/or downloads of selected browser.");
                     break;
+                case CleanupCategory.FullBrowserClear:
+                    opt.Title = "Full Browser Clear";
+                    opt.Description = Loc.T(
+                        "Полная очистка браузера: история, кэш, cookies, сессии и автозаполнение.",
+                        "Full browser wipe: history, cache, cookies, sessions & autofill.");
+                    break;
                 case CleanupCategory.LastActivityView:
                     opt.Title = "LastActivityView";
                     opt.Description = Loc.T(
-                        "Очистка следов игр и программ: FeatureUsage, Direct3D, MRU, Recent, WER и EventLog.",
-                        "Clears game & app traces: FeatureUsage, Direct3D, MRU, Recent, WER & EventLog.");
+                        "Следы игр и программ: FeatureUsage, Direct3D, MRU, Recent, WER и EventLog.",
+                        "Game & app traces: FeatureUsage, Direct3D, MRU, Recent, WER & EventLog.");
+                    break;
+                case CleanupCategory.CliAndRunHistory:
+                    opt.Title = "PS / CMD / Win+R";
+                    opt.Description = Loc.T(
+                        "История PowerShell (PSReadLine) и подсказки Win+R (\\\\, RunMRU, TypedPaths).",
+                        "PowerShell (PSReadLine) history & Win+R hints (\\\\, RunMRU, TypedPaths).");
+                    break;
+                case CleanupCategory.Notifications:
+                    opt.Title = Loc.T("Уведомления", "Notifications");
+                    opt.Description = Loc.T(
+                        "Очистка базы Центра уведомлений Windows (wpndatabase.db).",
+                        "Clears Windows Action Center notification database (wpndatabase.db).");
+                    break;
+                case CleanupCategory.WindowsTimeline:
+                    opt.Title = "Windows Timeline";
+                    opt.Description = Loc.T(
+                        "Удаление базы активности и открытых окон (ActivitiesCache.db).",
+                        "Removes Windows Timeline activity database (ActivitiesCache.db).");
+                    break;
+                case CleanupCategory.DnsCache:
+                    opt.Title = "DNS Cache";
+                    opt.Description = Loc.T(
+                        "Сброс кэша DNS-резолвера Windows (истории доменов).",
+                        "Flushes Windows DNS resolver cache (recent domains).");
+                    break;
+                case CleanupCategory.UsnJournal:
+                    opt.Title = "USN Journal";
+                    opt.Description = Loc.T(
+                        "Удаление NTFS USN-журнала файловых операций на локальных дисках.",
+                        "Deletes NTFS USN change journal on local fixed drives.");
+                    break;
+                case CleanupCategory.ShadowCopies:
+                    opt.Title = "Shadow Copies (VSS)";
+                    opt.Description = Loc.T(
+                        "Удаление теневых копий томов и старых точек восстановления (vssadmin).",
+                        "Deletes Volume Shadow Copies and old restore points (vssadmin).");
                     break;
                 case CleanupCategory.RecycleBin:
                     opt.Title = Loc.T("Корзина", "Recycle Bin");
@@ -218,12 +267,14 @@ public partial class MainWindow : Window
             if (string.IsNullOrEmpty(opt.StatusText) || opt.StatusText is "Готов" or "Ready")
                 opt.StatusText = Loc.T("Готов", "Ready");
 
-            if (opt.Category == CleanupCategory.BrowserHistory)
+            if (opt.Category is CleanupCategory.BrowserHistory or CleanupCategory.FullBrowserClear)
             {
                 opt.ModifierBrush = YellowBrush;
-                opt.ModifierTooltip = Loc.T(
-                    "Выберите в Настройках, что удалять (историю, загрузки или всё).",
-                    "Choose in Settings what to delete (history, downloads, or all).");
+                opt.ModifierTooltip = opt.Category == CleanupCategory.BrowserHistory
+                    ? Loc.T("Выберите в Настройках, что удалять (историю, загрузки или всё).",
+                            "Choose in Settings what to delete (history, downloads, or all).")
+                    : Loc.T("Очистка зависит от браузера, выбранного в Настройках (закроет браузер).",
+                            "Depends on the browser selected in Settings (will close browser).");
             }
             else if (opt.RequiresAdmin && !isAdmin)
             {
@@ -256,8 +307,8 @@ public partial class MainWindow : Window
         else
         {
             AdminStatusTitle.Text = Loc.T("Обычные права", "Standard Mode");
-            AdminStatusDesc.Text = Loc.T("Prefetch, BAM и USBSTOR требуют админа.",
-                                         "Prefetch, BAM & USBSTOR need admin.");
+            AdminStatusDesc.Text = Loc.T("Prefetch, BAM, USN и VSS требуют админа.",
+                                         "Prefetch, BAM, USN & VSS need admin.");
             ElevateButton.Visibility = Visibility.Visible;
             RightsBadgeText.Text = Loc.T("Обычные", "Standard");
             RightsBadgeText.Foreground = RedBrush;
@@ -338,8 +389,8 @@ public partial class MainWindow : Window
 
         string list = string.Join(", ", running);
         string msg = Loc.T(
-            $"Обнаружены запущенные браузеры: {list}.\nДля очистки History их необходимо закрыть.\n\nПродолжить и закрыть браузеры?",
-            $"Running browsers detected: {list}.\nThey must be closed to clean History.\n\nContinue and close browsers?");
+            $"Обнаружены запущенные браузеры: {list}.\nДля очистки их необходимо закрыть.\n\nПродолжить и закрыть браузеры?",
+            $"Running browsers detected: {list}.\nThey must be closed before cleaning.\n\nContinue and close browsers?");
 
         var answer = MessageBox.Show(msg, "Trace Zero", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
         if (answer != MessageBoxResult.OK)
@@ -394,8 +445,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (selected.Any(x => x.Category == CleanupCategory.BrowserHistory) && !ConfirmCloseBrowsersIfRunning())
+        if (selected.Any(x => x.Category is CleanupCategory.BrowserHistory or CleanupCategory.FullBrowserClear)
+            && !ConfirmCloseBrowsersIfRunning())
+        {
             return;
+        }
 
         CleanButton.IsEnabled = false;
         CleanupProgress.Visibility = Visibility.Visible;
@@ -470,6 +524,20 @@ public partial class MainWindow : Window
         BasicCleanupStatusText.Text = result.Summary;
         BasicCleanupButton.IsEnabled = true;
         RefreshDetectedBrowsers();
+    }
+
+    private void OnClearClipboardClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.Clear();
+            ClipboardStatusText.Text = Loc.T("Буфер обмена очищен.", "Clipboard cleared.");
+            AppendLog("[Settings] Clipboard cleared.");
+        }
+        catch (Exception ex)
+        {
+            ClipboardStatusText.Text = ex.Message;
+        }
     }
 
     private void OnToggleDriveClick(object sender, RoutedEventArgs e)

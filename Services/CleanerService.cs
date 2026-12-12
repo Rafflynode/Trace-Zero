@@ -18,6 +18,9 @@ public static class CleanerService
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern uint SHEmptyRecycleBin(IntPtr hwnd, string? pszRootPath, uint dwFlags);
 
+    [DllImport("dnsapi.dll", EntryPoint = "DnsFlushResolverCache")]
+    private static extern bool DnsFlushResolverCache();
+
     public static bool IsAdministrator()
     {
         using var identity = WindowsIdentity.GetCurrent();
@@ -38,7 +41,14 @@ public static class CleanerService
             CleanupCategory.Recent => CleanRecent(log),
             CleanupCategory.Prefetch => CleanPrefetch(log),
             CleanupCategory.BrowserHistory => CleanBrowserHistory(selectedBrowserTag, historyMode, log),
+            CleanupCategory.FullBrowserClear => CleanFullBrowser(selectedBrowserTag, log),
             CleanupCategory.LastActivityView => CleanLastActivityView(log),
+            CleanupCategory.CliAndRunHistory => CleanCliAndRunHistory(log),
+            CleanupCategory.Notifications => CleanNotifications(log),
+            CleanupCategory.WindowsTimeline => CleanWindowsTimeline(log),
+            CleanupCategory.DnsCache => CleanDnsCache(log),
+            CleanupCategory.UsnJournal => CleanUsnJournal(log),
+            CleanupCategory.ShadowCopies => CleanShadowCopies(log),
             CleanupCategory.RecycleBin => EmptyRecycleBin(log),
             _ => new CleanupResult(0, 0, "Unknown")
         };
@@ -107,7 +117,7 @@ public static class CleanerService
                 {
                     proc.Kill(entireProcessTree: true);
                     proc.WaitForExit(2500);
-                    log($"[History] {Loc.T("Закрыт процесс", "Closed process")} {name}.exe");
+                    log($"[Browser] {Loc.T("Закрыт процесс", "Closed process")} {name}.exe");
                 }
                 catch
                 {
@@ -320,7 +330,6 @@ public static class CleanerService
         int removed = 0;
         int failed = 0;
 
-        // 1. Ветки реестра MRU / OpenSave / Search / Direct3D (запуск игр и программ)
         string[] subKeyTrees =
         [
             @"Software\Microsoft\Windows\CurrentVersion\Explorer\ComDlg32\OpenSavePidlMRU",
@@ -369,7 +378,6 @@ public static class CleanerService
             failed += err;
         }
 
-        // 2. Папка Recent + Jump Lists + CrashDumps + WER
         var rec = CleanRecent(log);
         removed += rec.RemovedItems;
         failed += rec.FailedItems;
@@ -403,13 +411,11 @@ public static class CleanerService
             }
         }
 
-        // 3. ExecutedProgramsList (UserAssist, MUICache, AppCompatFlags, BAM) + Shellbags
         var ua = CleanExecutedProgramsList(log);
         var sb = CleanShellbags(log);
         removed += ua.RemovedItems + sb.RemovedItems;
         failed += ua.FailedItems + sb.FailedItems;
 
-        // 4. Prefetch и EventLog (при наличии прав администратора — главный источник запуска игр в LastActivityView)
         if (IsAdministrator())
         {
             var pf = CleanPrefetch(log);
@@ -418,23 +424,14 @@ public static class CleanerService
 
             foreach (string evLog in new[] { "Application", "System" })
             {
-                try
+                if (RunHidden("wevtutil.exe", $"cl {evLog}"))
                 {
-                    using var proc = Process.Start(new ProcessStartInfo
-                    {
-                        FileName = "wevtutil.exe",
-                        Arguments = $"cl {evLog}",
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    });
-                    proc?.WaitForExit(5000);
                     removed++;
                     log($"[LastActivityView] EventLog cleared: {evLog}");
                 }
-                catch (Exception ex)
+                else
                 {
                     failed++;
-                    log($"[LastActivityView] EventLog {evLog}: {ex.Message}");
                 }
             }
         }
@@ -445,6 +442,413 @@ public static class CleanerService
         }
 
         return new CleanupResult(removed, failed, Loc.T($"Очищено: {removed}", $"Cleaned: {removed}"));
+    }
+
+    private static CleanupResult CleanCliAndRunHistory(Action<string> log)
+    {
+        int removed = 0;
+        int failed = 0;
+
+        // 1. История PowerShell (PSReadLine)
+        string psReadLineDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "Microsoft", "Windows", "PowerShell", "PSReadLine");
+
+        if (Directory.Exists(psReadLineDir))
+        {
+            foreach (string file in Directory.EnumerateFiles(psReadLineDir, "*_history.txt"))
+            {
+                try
+                {
+                    File.Delete(file);
+                    removed++;
+                    log($"[CLI/Run] Deleted {Path.GetFileName(file)}");
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    log($"[CLI/Run] {Path.GetFileName(file)}: {ex.Message}");
+                }
+            }
+        }
+
+        // 2. Подсказки Win+R (включая \\сетевые пути), TypedPaths, TypedURLs, Map Network Drive MRU
+        string[] mruValueKeys =
+        [
+            @"Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU",
+            @"Software\Microsoft\Windows\CurrentVersion\Explorer\TypedPaths",
+            @"Software\Microsoft\Windows\CurrentVersion\Explorer\Map Network Drive MRU",
+            @"Software\Microsoft\Internet Explorer\TypedURLs",
+            @"Software\Microsoft\Internet Explorer\TypedURLsTime"
+        ];
+
+        foreach (string key in mruValueKeys)
+        {
+            var (ok, err) = ClearRegistryValues(Registry.CurrentUser, key, log);
+            removed += ok;
+            failed += err;
+        }
+
+        // 3. MountPoints2 (следы подключённых \\UNC-шар и съёмных томов)
+        try
+        {
+            using var mp2 = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Explorer\MountPoints2", writable: true);
+            if (mp2 != null)
+            {
+                foreach (string sub in mp2.GetSubKeyNames())
+                {
+                    if (sub.StartsWith("##", StringComparison.Ordinal) || sub.Length > 2)
+                    {
+                        try
+                        {
+                            mp2.DeleteSubKeyTree(sub, throwOnMissingSubKey: false);
+                            removed++;
+                        }
+                        catch
+                        {
+                            failed++;
+                        }
+                    }
+                }
+                log("[CLI/Run] MountPoints2 UNC traces cleaned.");
+            }
+        }
+        catch (Exception ex)
+        {
+            failed++;
+            log($"[CLI/Run] MountPoints2: {ex.Message}");
+        }
+
+        // 4. Сетевые ярлыки (NetHood) и кэш автодополнения Win+R
+        string netShortcuts = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "Microsoft", "Windows", "Network Shortcuts");
+        if (Directory.Exists(netShortcuts))
+        {
+            foreach (string entry in Directory.EnumerateFileSystemEntries(netShortcuts))
+            {
+                try
+                {
+                    if (Directory.Exists(entry)) Directory.Delete(entry, true);
+                    else File.Delete(entry);
+                    removed++;
+                }
+                catch
+                {
+                    failed++;
+                }
+            }
+        }
+
+        if (RunHidden("RunDll32.exe", "InetCpl.cpl,ClearMyTracksByProcess 1"))
+        {
+            removed++;
+            log("[CLI/Run] SHAutoComplete / TypedURLs history flushed.");
+        }
+
+        if (IsAdministrator())
+        {
+            foreach (string psLog in new[] { "Windows PowerShell", "Microsoft-Windows-PowerShell/Operational" })
+            {
+                if (RunHidden("wevtutil.exe", $"cl \"{psLog}\""))
+                {
+                    removed++;
+                    log($"[CLI/Run] EventLog cleared: {psLog}");
+                }
+            }
+        }
+
+        return new CleanupResult(removed, failed, Loc.T($"Очищено: {removed}", $"Cleaned: {removed}"));
+    }
+
+    private static CleanupResult CleanNotifications(Action<string> log)
+    {
+        int removed = 0;
+        int failed = 0;
+
+        string notifDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft", "Windows", "Notifications");
+
+        if (!Directory.Exists(notifDir))
+            return new CleanupResult(0, 0, Loc.T("Пусто", "Empty"));
+
+        string dbPath = Path.Combine(notifDir, "wpndatabase.db");
+        if (File.Exists(dbPath))
+        {
+            // Сначала пробуем очистить таблицы SQLite (работает даже если файл открыт системой)
+            var (sqlOk, _) = SqliteNative.ExecuteStatements(dbPath,
+            [
+                "DELETE FROM Notification;",
+                "DELETE FROM NotificationData;",
+                "DELETE FROM NotificationHandler;",
+                "VACUUM;"
+            ]);
+
+            if (sqlOk)
+            {
+                removed++;
+                log("[Notifications] wpndatabase.db tables cleared.");
+            }
+            else
+            {
+                // Пробуем удалить файлы напрямую
+                foreach (string file in Directory.EnumerateFiles(notifDir, "wpndatabase.db*"))
+                {
+                    try
+                    {
+                        File.Delete(file);
+                        removed++;
+                        log($"[Notifications] Deleted {Path.GetFileName(file)}");
+                    }
+                    catch
+                    {
+                        failed++;
+                        log(Loc.T("[Notifications] wpndatabase.db занят службой уведомлений.",
+                                  "[Notifications] wpndatabase.db is locked by Windows Notification service."));
+                    }
+                }
+            }
+        }
+
+        return new CleanupResult(removed, failed,
+            removed > 0 ? Loc.T($"Очищено: {removed}", $"Cleaned: {removed}") : Loc.T("Занято", "Locked"));
+    }
+
+    private static CleanupResult CleanWindowsTimeline(Action<string> log)
+    {
+        int removed = 0;
+        int failed = 0;
+
+        string cdpRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ConnectedDevicesPlatform");
+
+        if (!Directory.Exists(cdpRoot))
+            return new CleanupResult(0, 0, Loc.T("Не найдено", "Not found"));
+
+        foreach (string dbFile in Directory.EnumerateFiles(cdpRoot, "ActivitiesCache.db*", SearchOption.AllDirectories))
+        {
+            try
+            {
+                File.Delete(dbFile);
+                removed++;
+                log($"[Timeline] Deleted {dbFile}");
+            }
+            catch (IOException)
+            {
+                if (dbFile.EndsWith("ActivitiesCache.db", StringComparison.OrdinalIgnoreCase))
+                {
+                    var (ok, err) = SqliteNative.ExecuteStatements(dbFile,
+                    [
+                        "DELETE FROM Activity;",
+                        "DELETE FROM ActivityOperation;",
+                        "DELETE FROM Activity_PackageId;",
+                        "DELETE FROM ManualSequence;",
+                        "VACUUM;"
+                    ]);
+                    if (ok)
+                    {
+                        removed++;
+                        log($"[Timeline] Cleared SQLite tables in {dbFile}");
+                    }
+                    else
+                    {
+                        failed++;
+                        log($"[Timeline] {err}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                log($"[Timeline] {ex.Message}");
+            }
+        }
+
+        return new CleanupResult(removed, failed,
+            removed > 0 ? Loc.T($"Баз: {removed}", $"Databases: {removed}") : Loc.T("Пусто", "Empty"));
+    }
+
+    private static CleanupResult CleanDnsCache(Action<string> log)
+    {
+        try
+        {
+            bool flushed = DnsFlushResolverCache();
+            if (!flushed)
+                flushed = RunHidden("ipconfig.exe", "/flushdns");
+
+            if (flushed)
+            {
+                log("[DNS] Resolver cache flushed.");
+                return new CleanupResult(1, 0, Loc.T("Сброшен", "Flushed"));
+            }
+
+            log("[DNS] Failed to flush DNS cache.");
+            return new CleanupResult(0, 1, Loc.T("Ошибка", "Error"));
+        }
+        catch (Exception ex)
+        {
+            log($"[DNS] {ex.Message}");
+            return new CleanupResult(0, 1, Loc.T("Ошибка", "Error"));
+        }
+    }
+
+    private static CleanupResult CleanUsnJournal(Action<string> log)
+    {
+        if (!IsAdministrator())
+        {
+            log(Loc.T("[USN] Требуются права администратора.", "[USN] Administrator privileges required."));
+            return new CleanupResult(0, 1, Loc.T("Нужен админ", "Admin required"));
+        }
+
+        int removed = 0;
+        int failed = 0;
+
+        foreach (var drive in DriveInfo.GetDrives())
+        {
+            if (drive.DriveType != DriveType.Fixed || !drive.IsReady)
+                continue;
+
+            try
+            {
+                if (!drive.DriveFormat.Equals("NTFS", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                string vol = drive.Name.TrimEnd('\\');
+                if (RunHidden("fsutil.exe", $"usn deletejournal /d {vol}"))
+                {
+                    removed++;
+                    log($"[USN] Deleted USN journal on {vol}");
+                }
+                else
+                {
+                    log($"[USN] No active journal or skipped on {vol}");
+                }
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                log($"[USN] {drive.Name}: {ex.Message}");
+            }
+        }
+
+        return new CleanupResult(removed, failed, Loc.T($"Томов: {removed}", $"Volumes: {removed}"));
+    }
+
+    private static CleanupResult CleanShadowCopies(Action<string> log)
+    {
+        if (!IsAdministrator())
+        {
+            log(Loc.T("[VSS] Требуются права администратора.", "[VSS] Administrator privileges required."));
+            return new CleanupResult(0, 1, Loc.T("Нужен админ", "Admin required"));
+        }
+
+        try
+        {
+            bool ok = RunHidden("vssadmin.exe", "delete shadows /all /quiet", timeoutMs: 15000);
+            if (ok)
+            {
+                log("[VSS] Shadow copies deleted.");
+                return new CleanupResult(1, 0, Loc.T("Удалены", "Deleted"));
+            }
+
+            log("[VSS] No shadow copies found or vssadmin returned non-zero.");
+            return new CleanupResult(0, 0, Loc.T("Пусто", "Empty"));
+        }
+        catch (Exception ex)
+        {
+            log($"[VSS] {ex.Message}");
+            return new CleanupResult(0, 1, Loc.T("Ошибка", "Error"));
+        }
+    }
+
+    private static CleanupResult CleanFullBrowser(string selectedBrowserTag, Action<string> log)
+    {
+        int removed = 0;
+        int failed = 0;
+
+        var profiles = GetBrowserProfileDirs(selectedBrowserTag);
+        if (profiles.Count == 0)
+        {
+            log(Loc.T("[FullBrowser] Профили браузеров не найдены.", "[FullBrowser] No browser profiles found."));
+            return new CleanupResult(0, 0, Loc.T("Не найдено", "Not found"));
+        }
+
+        string[] chromiumFiles =
+        [
+            "History", "History-journal", "History-wal", "History-shm",
+            "Top Sites", "Top Sites-journal",
+            "Visited Links",
+            "Web Data", "Web Data-journal",
+            "Favicons", "Favicons-journal",
+            "Shortcuts", "Shortcuts-journal",
+            "Cookies", "Cookies-journal",
+            Path.Combine("Network", "Cookies"),
+            Path.Combine("Network", "Cookies-journal"),
+            "Current Session", "Current Tabs", "Last Session", "Last Tabs"
+        ];
+
+        string[] chromiumDirs =
+        [
+            "Cache", "Code Cache", "GPUCache", "Sessions", "Session Storage", "Service Worker"
+        ];
+
+        string[] firefoxFiles =
+        [
+            "cookies.sqlite", "cookies.sqlite-wal", "cookies.sqlite-shm",
+            "formhistory.sqlite", "favicons.sqlite", "webappsstore.sqlite",
+            "sessionstore.jsonlz4"
+        ];
+
+        string[] firefoxDirs =
+        [
+            "cache2", "startupCache", "thumbnails", "sessionstore-backups"
+        ];
+
+        foreach (var (browserName, profileDir, isFirefox) in profiles)
+        {
+            if (isFirefox)
+            {
+                string placesDb = Path.Combine(profileDir, "places.sqlite");
+                if (File.Exists(placesDb))
+                {
+                    var (ok, _) = SqliteNative.ExecuteStatements(placesDb,
+                    [
+                        "DELETE FROM moz_historyvisits;",
+                        "DELETE FROM moz_places WHERE id NOT IN (SELECT fk FROM moz_bookmarks WHERE fk IS NOT NULL);",
+                        "DELETE FROM moz_annos;",
+                        "VACUUM;"
+                    ]);
+                    if (ok) removed++;
+                }
+
+                foreach (string rel in firefoxFiles)
+                {
+                    if (TryDeleteFile(Path.Combine(profileDir, rel))) removed++;
+                }
+                foreach (string relDir in firefoxDirs)
+                {
+                    if (TryDeleteDirectory(Path.Combine(profileDir, relDir))) removed++;
+                }
+            }
+            else
+            {
+                foreach (string rel in chromiumFiles)
+                {
+                    if (TryDeleteFile(Path.Combine(profileDir, rel))) removed++;
+                }
+                foreach (string relDir in chromiumDirs)
+                {
+                    if (TryDeleteDirectory(Path.Combine(profileDir, relDir))) removed++;
+                }
+            }
+
+            log($"[FullBrowser] Cleaned {browserName}: {profileDir}");
+        }
+
+        return new CleanupResult(removed, failed, Loc.T($"Объектов: {removed}", $"Items: {removed}"));
     }
 
     private static CleanupResult CleanBrowserHistory(
@@ -546,7 +950,7 @@ public static class CleanerService
               ];
     }
 
-    public static List<(string BrowserName, string FilePath, bool IsFirefox)> GetBrowserHistoryTargets(string browserTag)
+    public static List<(string BrowserName, string ProfileDir, bool IsFirefox)> GetBrowserProfileDirs(string browserTag)
     {
         var results = new List<(string, string, bool)>();
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -561,9 +965,7 @@ public static class CleanerService
                 if (dirName.Equals("Default", StringComparison.OrdinalIgnoreCase) ||
                     dirName.StartsWith("Profile ", StringComparison.OrdinalIgnoreCase))
                 {
-                    string historyFile = Path.Combine(profileDir, "History");
-                    if (File.Exists(historyFile))
-                        results.Add((name, historyFile, false));
+                    results.Add((name, profileDir, false));
                 }
             }
         }
@@ -589,9 +991,8 @@ public static class CleanerService
             ];
             foreach (string dir in operaDirs)
             {
-                string hist = Path.Combine(dir, "History");
-                if (File.Exists(hist))
-                    results.Add(("Opera", hist, false));
+                if (Directory.Exists(dir))
+                    results.Add(("Opera", dir, false));
             }
         }
 
@@ -601,14 +1002,22 @@ public static class CleanerService
             if (Directory.Exists(ffProfiles))
             {
                 foreach (string profile in Directory.EnumerateDirectories(ffProfiles))
-                {
-                    string places = Path.Combine(profile, "places.sqlite");
-                    if (File.Exists(places))
-                        results.Add(("Mozilla Firefox", places, true));
-                }
+                    results.Add(("Mozilla Firefox", profile, true));
             }
         }
 
+        return results;
+    }
+
+    public static List<(string BrowserName, string FilePath, bool IsFirefox)> GetBrowserHistoryTargets(string browserTag)
+    {
+        var results = new List<(string, string, bool)>();
+        foreach (var (name, dir, isFirefox) in GetBrowserProfileDirs(browserTag))
+        {
+            string file = Path.Combine(dir, isFirefox ? "places.sqlite" : "History");
+            if (File.Exists(file))
+                results.Add((name, file, isFirefox));
+        }
         return results;
     }
 
@@ -671,5 +1080,57 @@ public static class CleanerService
         }
 
         return (removed, failed);
+    }
+
+    private static bool RunHidden(string fileName, string arguments, int timeoutMs = 5000)
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = arguments,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            if (proc == null) return false;
+            proc.WaitForExit(timeoutMs);
+            return proc.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool TryDeleteFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            File.SetAttributes(path, FileAttributes.Normal);
+            File.Delete(path);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (!Directory.Exists(path)) return false;
+            Directory.Delete(path, recursive: true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 }

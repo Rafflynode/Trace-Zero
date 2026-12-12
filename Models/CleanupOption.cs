@@ -11,7 +11,14 @@ public enum CleanupCategory
     Recent,
     Prefetch,
     BrowserHistory,
+    FullBrowserClear,
     LastActivityView,
+    CliAndRunHistory,
+    Notifications,
+    WindowsTimeline,
+    DnsCache,
+    UsnJournal,
+    ShadowCopies,
     RecycleBin
 }
 
