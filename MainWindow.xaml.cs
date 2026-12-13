@@ -26,7 +26,12 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<CleanupOption> _cleanupOptions = [];
     private readonly ObservableCollection<SystemFolderItem> _systemFolders = [];
     private readonly ObservableCollection<SteamAccountItem> _steamAccounts = [];
+    private readonly ObservableCollection<string> _autoClearFiles = [];
 
+    private AppSettingsData _appSettings = new();
+    private TrayService? _trayService;
+    private bool _isExiting;
+    private bool _trayBalloonShown;
     private string _selectedBrowserTag = "All";
     private BrowserHistoryMode _historyMode = BrowserHistoryMode.All;
     private bool _isInitializing = true;
@@ -43,6 +48,27 @@ public partial class MainWindow : Window
         InitCleanupOptions();
         InitSystemFolders();
         SteamAccountsControl.ItemsSource = _steamAccounts;
+        AutoClearFilesListBox.ItemsSource = _autoClearFiles;
+        LoadAppSettingsIntoUi();
+
+        _trayService = new TrayService(_appSettings.AutoClearEnabled);
+        _trayService.OpenRequested += () => Dispatcher.Invoke(() =>
+        {
+            Show();
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
+            Activate();
+        });
+        _trayService.AutoClearToggled += enabled => Dispatcher.Invoke(() =>
+        {
+            SetAutoClearEnabled(enabled);
+        });
+        _trayService.ExitRequested += () => Dispatcher.Invoke(() =>
+        {
+            _isExiting = true;
+            _trayService?.Dispose();
+            Application.Current.Shutdown();
+        });
 
         ApplyLocalization();
         RefreshStatusBadges();
@@ -63,12 +89,8 @@ public partial class MainWindow : Window
 
     private void InitCleanupOptions()
     {
-        bool isAdmin = CleanerService.IsAdministrator();
-
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.ExecutedProgramsList, IsEnabled = true });
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.Shellbags, IsEnabled = true });
-        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.Recent, IsEnabled = true });
-        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.Prefetch, RequiresAdmin = true, IsEnabled = isAdmin });
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.BrowserHistory, IsEnabled = true });
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.FullBrowserClear, IsEnabled = false });
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.LastActivityView, IsEnabled = true });
@@ -78,7 +100,7 @@ public partial class MainWindow : Window
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.DnsCache, IsEnabled = true });
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.UsnJournal, RequiresAdmin = true, IsEnabled = false });
         _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.ShadowCopies, RequiresAdmin = true, IsEnabled = false });
-        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.RecycleBin, IsEnabled = false });
+        _cleanupOptions.Add(new CleanupOption { Category = CleanupCategory.Srum, RequiresAdmin = true, IsEnabled = false });
 
         CleanupCardsControl.ItemsSource = _cleanupOptions;
     }
@@ -100,6 +122,7 @@ public partial class MainWindow : Window
         NavSystemFolders.Content = Loc.T("Системные папки", "System folders");
         NavDisks.Content = Loc.T("Диски", "Disks");
         NavSteam.Content = "Steam";
+        NavTest.Content = "Test";
         NavSettings.Content = Loc.T("Настройки", "Settings");
         NavAbout.Content = Loc.T("О программе", "About");
 
@@ -123,11 +146,6 @@ public partial class MainWindow : Window
         SteamEmptyText.Text = Loc.T("Аккаунты Steam не найдены.", "No Steam accounts found.");
 
         SettingsHeaderTitle.Text = Loc.T("Настройки", "Settings");
-        BasicCleanupTitle.Text = Loc.T("Базовая очистка", "Basic Cleanup");
-        BasicCleanupDesc.Text = Loc.T(
-            "Очистка Корзины + выбранного режима History браузера.",
-            "Empties Recycle Bin + selected browser History mode.");
-        BasicCleanupButton.Content = Loc.T("Базовая очистка", "Basic Cleanup");
 
         ClipboardTitle.Text = Loc.T("Буфер обмена", "Clipboard");
         ClearClipboardButton.Content = Loc.T("Очистить буфер", "Clear Clipboard");
@@ -158,6 +176,50 @@ public partial class MainWindow : Window
         AboutCreatorLabel.Text = Loc.T("Создатель:", "Creator:");
         AboutRepoLabel.Text = Loc.T("GitHub репозиторий:", "GitHub repository:");
 
+        TestLogsDeleteButton.Content = Loc.T("Удалить", "Delete");
+        TestEventsDeleteButton.Content = Loc.T("Удалить", "Delete");
+        TestInterfileDeleteButton.Content = Loc.T("Удалить", "Delete");
+        BusyTitleText.Text = Loc.T("Очистка журналов событий...", "Cleaning Event Logs...");
+        BusyDescText.Text = Loc.T(
+            "Идёт обработка и удаление журналов Windows. Пожалуйста, подождите от 15 секунд до 5 минут.",
+            "Processing and deleting Windows event logs. Please wait 15 seconds to 5 minutes.");
+        SaveLogsTitle.Text = "Save logs";
+        SaveLogsDesc.Text = Loc.T(
+            "Сохранять журнал удалений в C:\\Traze\\Logs.txt",
+            "Save deletion logs to C:\\Traze\\Logs.txt (unlock with Beta code in About).");
+        BetaCodeLabel.Text = Loc.T("Beta-код:", "Beta code:");
+        ActivateBetaButton.Content = Loc.T("Активировать", "Activate");
+        RefreshBetaUiState();
+        TestEventsDesc.Text = Loc.T(
+            "Очистка журналов событий Windows (C:\\Windows\\System32\\winevt\\Logs / eventvwr.msc).",
+            "Clears Windows Event Logs (C:\\Windows\\System32\\winevt\\Logs / eventvwr.msc).");
+        TestInterfileDesc.Text = Loc.T(
+            "Удаление записей ActivitiesCache.db за период, выбранный в Настройках.",
+            "Deletes ActivitiesCache.db entries for the time window selected in Settings.");
+        InterfileSearchCheckBox.Content = Loc.T(
+            "Кэш индексации Windows Search (Windows.edb / Windows.db)",
+            "Windows Search Index Cache (Windows.edb / Windows.db)");
+        InterfileSettingsTitle.Text = Loc.T(
+            "Interfile — период очистки Timeline",
+            "Interfile — Timeline cleanup window");
+        InterfileSettingsDesc.Text = Loc.T(
+            "За какой последний период удалять записи из ActivitiesCache.db",
+            "How far back to delete entries from ActivitiesCache.db");
+        Interfile1hItem.Content = Loc.T("За последний 1 час", "Last 1 hour");
+        Interfile12hItem.Content = Loc.T("За последние 12 часов", "Last 12 hours");
+        Interfile1dItem.Content = Loc.T("За последний 1 день", "Last 1 day");
+        Interfile2dItem.Content = Loc.T("За последние 2 дня", "Last 2 days");
+        Interfile1wItem.Content = Loc.T("За последнюю 1 неделю", "Last 1 week");
+        AutoClearTitle.Text = "AutoClear";
+        AutoClearDesc.Text = Loc.T(
+            "При открытии папки в Проводнике содержимое указанных файлов стирается, а сам файл остаётся. Работает в фоне даже после закрытия окна.",
+            "When opening a folder in Explorer, contents of listed files are wiped while keeping the file. Runs in background even after closing the window.");
+        AddAutoClearFileButton.Content = Loc.T("Добавить файл", "Add file");
+        RemoveAutoClearFileButton.Content = Loc.T("Удалить выбранный", "Remove selected");
+        UpdateTestLogsLabels();
+        RefreshAutoClearStatus();
+        _trayService?.UpdateLocalization();
+
         foreach (var f in _systemFolders)
         {
             f.Title = f.Kind switch
@@ -180,84 +242,105 @@ public partial class MainWindow : Window
             {
                 case CleanupCategory.ExecutedProgramsList:
                     opt.Title = "ExecutedProgramsList";
+                    opt.IconGlyph = "\uE756";
                     opt.Description = Loc.T(
                         "Очистка следов запуска EXE: UserAssist, MUICache, AppCompatFlags, RunMRU и BAM.",
                         "Clears executed app traces: UserAssist, MUICache, AppCompatFlags, RunMRU & BAM.");
                     break;
                 case CleanupCategory.Shellbags:
                     opt.Title = "Shellbags";
+                    opt.IconGlyph = "\uE8B7";
                     opt.Description = Loc.T(
                         "Удаление кэша открытых и удалённых папок Проводника (BagMRU / Bags).",
                         "Removes cached Explorer folder & deleted path history (BagMRU / Bags).");
                     break;
                 case CleanupCategory.Recent:
                     opt.Title = "Recent";
+                    opt.IconGlyph = "\uE823";
                     opt.Description = Loc.T(
                         "Очистка недавних файлов, Jump Lists и ветки RecentDocs.",
                         "Deletes recent file shortcuts, Jump Lists and RecentDocs.");
                     break;
                 case CleanupCategory.Prefetch:
                     opt.Title = "Prefetch";
+                    opt.IconGlyph = "\uE9D9";
                     opt.Description = Loc.T(
                         "Удаление .pf файлов предзагрузки из C:\\Windows\\Prefetch.",
                         "Removes .pf prefetch files from C:\\Windows\\Prefetch.");
                     break;
                 case CleanupCategory.BrowserHistory:
                     opt.Title = "History";
+                    opt.IconGlyph = "\uE774";
                     opt.Description = Loc.T(
                         "Удаление истории посещений и/или загрузок выбранного браузера.",
                         "Clears browsing history and/or downloads of selected browser.");
                     break;
                 case CleanupCategory.FullBrowserClear:
                     opt.Title = "Full Browser Clear";
+                    opt.IconGlyph = "\uE774";
                     opt.Description = Loc.T(
                         "Полная очистка браузера: история, кэш, cookies, сессии и автозаполнение.",
                         "Full browser wipe: history, cache, cookies, sessions & autofill.");
                     break;
                 case CleanupCategory.LastActivityView:
                     opt.Title = "LastActivityView";
+                    opt.IconGlyph = "\uE81C";
                     opt.Description = Loc.T(
                         "Следы игр и программ: FeatureUsage, Direct3D, MRU, Recent, WER и EventLog.",
                         "Game & app traces: FeatureUsage, Direct3D, MRU, Recent, WER & EventLog.");
                     break;
                 case CleanupCategory.CliAndRunHistory:
                     opt.Title = "PS / CMD / Win+R";
+                    opt.IconGlyph = "\uE756";
                     opt.Description = Loc.T(
                         "История PowerShell (PSReadLine) и подсказки Win+R (\\\\, RunMRU, TypedPaths).",
                         "PowerShell (PSReadLine) history & Win+R hints (\\\\, RunMRU, TypedPaths).");
                     break;
                 case CleanupCategory.Notifications:
                     opt.Title = Loc.T("Уведомления", "Notifications");
+                    opt.IconGlyph = "\uEA8F";
                     opt.Description = Loc.T(
                         "Очистка базы Центра уведомлений Windows (wpndatabase.db).",
                         "Clears Windows Action Center notification database (wpndatabase.db).");
                     break;
                 case CleanupCategory.WindowsTimeline:
                     opt.Title = "Windows Timeline";
+                    opt.IconGlyph = "\uE81C";
                     opt.Description = Loc.T(
                         "Удаление базы активности и открытых окон (ActivitiesCache.db).",
                         "Removes Windows Timeline activity database (ActivitiesCache.db).");
                     break;
                 case CleanupCategory.DnsCache:
                     opt.Title = "DNS Cache";
+                    opt.IconGlyph = "\uE968";
                     opt.Description = Loc.T(
                         "Сброс кэша DNS-резолвера Windows (истории доменов).",
                         "Flushes Windows DNS resolver cache (recent domains).");
                     break;
                 case CleanupCategory.UsnJournal:
                     opt.Title = "USN Journal";
+                    opt.IconGlyph = "\uEDA2";
                     opt.Description = Loc.T(
                         "Удаление NTFS USN-журнала файловых операций на локальных дисках.",
                         "Deletes NTFS USN change journal on local fixed drives.");
                     break;
                 case CleanupCategory.ShadowCopies:
                     opt.Title = "Shadow Copies (VSS)";
+                    opt.IconGlyph = "\uE7F1";
                     opt.Description = Loc.T(
                         "Удаление теневых копий томов и старых точек восстановления (vssadmin).",
                         "Deletes Volume Shadow Copies and old restore points (vssadmin).");
                     break;
+                case CleanupCategory.Srum:
+                    opt.Title = "SRUM";
+                    opt.IconGlyph = "\uE9D9";
+                    opt.Description = Loc.T(
+                        "Очистка базы использования ресурсов и приложений (SRUDB.dat).",
+                        "Clears System Resource Usage Monitor database (SRUDB.dat).");
+                    break;
                 case CleanupCategory.RecycleBin:
                     opt.Title = Loc.T("Корзина", "Recycle Bin");
+                    opt.IconGlyph = "\uE74D";
                     opt.Description = Loc.T(
                         "Полная очистка Корзины Windows на всех дисках.",
                         "Empties Windows Recycle Bin across all drives.");
@@ -298,14 +381,13 @@ public partial class MainWindow : Window
         bool isAdmin = CleanerService.IsAdministrator();
         if (isAdmin)
         {
-            AdminStatusTitle.Text = Loc.T("Полные права (Admin)", "Admin Mode");
-            AdminStatusDesc.Text = Loc.T("Все функции доступны.", "All modules unlocked.");
-            ElevateButton.Visibility = Visibility.Collapsed;
+            AdminStatusCard.Visibility = Visibility.Collapsed;
             RightsBadgeText.Text = Loc.T("Полные", "Full");
             RightsBadgeText.Foreground = GreenBrush;
         }
         else
         {
+            AdminStatusCard.Visibility = Visibility.Visible;
             AdminStatusTitle.Text = Loc.T("Обычные права", "Standard Mode");
             AdminStatusDesc.Text = Loc.T("Prefetch, BAM, USN и VSS требуют админа.",
                                          "Prefetch, BAM, USN & VSS need admin.");
@@ -405,9 +487,13 @@ public partial class MainWindow : Window
 
     private void AppendLog(string message)
     {
+        string line = $"[{DateTime.Now:HH:mm:ss}] {message}";
+        if (_appSettings.BetaUnlocked && _appSettings.SaveLogsEnabled)
+            AppSettingsService.AppendLogToDisk(line);
+
         Dispatcher.Invoke(() =>
         {
-            CleanupLogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
+            CleanupLogBox.AppendText($"{line}{Environment.NewLine}");
             CleanupLogBox.ScrollToEnd();
         });
     }
@@ -420,6 +506,7 @@ public partial class MainWindow : Window
         SystemFoldersView.Visibility = NavSystemFolders.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         DisksView.Visibility = NavDisks.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         SteamView.Visibility = NavSteam.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        TestView.Visibility = NavTest.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         AboutView.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
@@ -431,6 +518,7 @@ public partial class MainWindow : Window
         {
             RefreshStatusBadges();
             RefreshDetectedBrowsers();
+            RefreshAutoClearStatus();
         }
     }
 
@@ -505,25 +593,6 @@ public partial class MainWindow : Window
             AppendLog($"[SystemFolders] {item.Title}: {summary}");
         }
         CleanSystemFoldersButton.IsEnabled = true;
-    }
-
-    private async void OnBasicCleanupClick(object sender, RoutedEventArgs e)
-    {
-        if (!ConfirmCloseBrowsersIfRunning())
-            return;
-
-        BasicCleanupButton.IsEnabled = false;
-        BasicCleanupStatusText.Text = Loc.T("Выполняется...", "Running...");
-
-        string browserTag = _selectedBrowserTag;
-        BrowserHistoryMode mode = _historyMode;
-
-        var result = await Task.Run(() =>
-            CleanerService.RunBasicCleanup(browserTag, mode, AppendLog));
-
-        BasicCleanupStatusText.Text = result.Summary;
-        BasicCleanupButton.IsEnabled = true;
-        RefreshDetectedBrowsers();
     }
 
     private void OnClearClipboardClick(object sender, RoutedEventArgs e)
@@ -681,6 +750,334 @@ public partial class MainWindow : Window
 
     private void OnClearLogClick(object sender, RoutedEventArgs e)
         => CleanupLogBox.Clear();
+
+    private void LoadAppSettingsIntoUi()
+    {
+        _appSettings = AppSettingsService.Load();
+
+        _autoClearFiles.Clear();
+        foreach (string f in _appSettings.AutoClearFiles)
+            _autoClearFiles.Add(f);
+
+        AutoClearSwitch.IsChecked = _appSettings.AutoClearEnabled;
+        SaveLogsSwitch.IsChecked = _appSettings.SaveLogsEnabled;
+
+        InterfileWindowComboBox.SelectedIndex = _appSettings.InterfileTimeWindow switch
+        {
+            InterfileWindow.Hour1 => 0,
+            InterfileWindow.Hours12 => 1,
+            InterfileWindow.Day1 => 2,
+            InterfileWindow.Days2 => 3,
+            InterfileWindow.Week1 => 4,
+            _ => 2
+        };
+
+        RefreshAutoClearStatus();
+        RefreshBetaUiState();
+    }
+
+    private void RefreshBetaUiState()
+    {
+        if (SaveLogsSwitch == null) return;
+
+        SaveLogsSwitch.IsEnabled = _appSettings.BetaUnlocked;
+        if (!_appSettings.BetaUnlocked && SaveLogsSwitch.IsChecked == true)
+            SaveLogsSwitch.IsChecked = false;
+
+        if (BetaStatusText != null)
+        {
+            BetaStatusText.Text = _appSettings.BetaUnlocked
+                ? Loc.T("Beta-функции разблокированы.", "Beta features unlocked.")
+                : string.Empty;
+        }
+    }
+
+    private void OnSaveLogsToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (!_appSettings.BetaUnlocked)
+        {
+            SaveLogsSwitch.IsChecked = false;
+            return;
+        }
+
+        _appSettings.SaveLogsEnabled = SaveLogsSwitch.IsChecked == true;
+        AppSettingsService.Save(_appSettings);
+    }
+
+    private void OnActivateBetaClick(object sender, RoutedEventArgs e)
+    {
+        string code = BetaCodeTextBox.Text.Trim();
+        if (string.Equals(code, "222hhh", StringComparison.Ordinal))
+        {
+            _appSettings.BetaUnlocked = true;
+            AppSettingsService.Save(_appSettings);
+            RefreshBetaUiState();
+            BetaStatusText.Foreground = GreenBrush;
+            BetaStatusText.Text = Loc.T("Beta активирована!",
+                                        "Beta unlocked! Save logs is now available in Settings.");
+        }
+        else
+        {
+            BetaStatusText.Foreground = RedBrush;
+            BetaStatusText.Text = Loc.T("Неверный Beta-код.", "Invalid Beta code.");
+        }
+    }
+
+    private void OnBetaCodeKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+            OnActivateBetaClick(sender, e);
+    }
+
+    private void RefreshAutoClearStatus()
+    {
+        if (AutoClearAgentStatusText == null) return;
+
+        bool active = _appSettings.AutoClearEnabled && AutoClearService.IsAgentRunning();
+        if (_appSettings.AutoClearEnabled)
+        {
+            AutoClearAgentStatusText.Text = active
+                ? Loc.T("Фоновый процесс активен (работает даже после закрытия окна).",
+                        "Background process is active (keeps running after window closes).")
+                : Loc.T("Автоочистка включена, запуск фонового процесса...",
+                        "AutoClear enabled, starting background process...");
+            AutoClearAgentStatusText.Foreground = GreenBrush;
+        }
+        else
+        {
+            AutoClearAgentStatusText.Text = Loc.T("Выключено — файлы при открытии папок не очищаются.",
+                                                  "Disabled — files will not be wiped when opening folders.");
+            AutoClearAgentStatusText.Foreground = RedBrush;
+        }
+    }
+
+    private void OnInterfileWindowChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (sender is ComboBox cb && cb.SelectedItem is ComboBoxItem item)
+        {
+            _appSettings.InterfileTimeWindow = item.Tag?.ToString() switch
+            {
+                "Hour1" => InterfileWindow.Hour1,
+                "Hours12" => InterfileWindow.Hours12,
+                "Days2" => InterfileWindow.Days2,
+                "Week1" => InterfileWindow.Week1,
+                _ => InterfileWindow.Day1
+            };
+            AppSettingsService.Save(_appSettings);
+        }
+    }
+
+    private void OnAutoClearToggleClick(object sender, RoutedEventArgs e)
+    {
+        SetAutoClearEnabled(AutoClearSwitch.IsChecked == true);
+    }
+
+    private void SetAutoClearEnabled(bool enabled)
+    {
+        if (AutoClearSwitch.IsChecked != enabled)
+            AutoClearSwitch.IsChecked = enabled;
+
+        _appSettings.AutoClearEnabled = enabled;
+        AppSettingsService.Save(_appSettings);
+
+        if (enabled)
+            AutoClearService.EnsureAgentRunning();
+        else
+            AutoClearService.StopAgent();
+
+        _trayService?.UpdateAutoClearState(enabled);
+        RefreshAutoClearStatus();
+    }
+
+    private void OnAddAutoClearFileClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Multiselect = true,
+            Title = Loc.T("Выберите файлы для AutoClear", "Select files for AutoClear")
+        };
+
+        if (dlg.ShowDialog() != true)
+            return;
+
+        foreach (string path in dlg.FileNames)
+        {
+            if (!_appSettings.AutoClearFiles.Contains(path, StringComparer.OrdinalIgnoreCase))
+            {
+                _appSettings.AutoClearFiles.Add(path);
+                _autoClearFiles.Add(path);
+            }
+        }
+
+        AppSettingsService.Save(_appSettings);
+    }
+
+    private void OnRemoveAutoClearFileClick(object sender, RoutedEventArgs e)
+    {
+        if (AutoClearFilesListBox.SelectedItem is not string selected)
+            return;
+
+        _appSettings.AutoClearFiles.RemoveAll(x => string.Equals(x, selected, StringComparison.OrdinalIgnoreCase));
+        _autoClearFiles.Remove(selected);
+        AppSettingsService.Save(_appSettings);
+    }
+
+    private void OnLogsTargetCheckChanged(object sender, RoutedEventArgs e)
+    {
+        if (TestLogsSelectedBadge == null) return;
+        UpdateTestLogsLabels();
+    }
+
+    private List<LogsTargetLevel> GetSelectedLogsTargets()
+    {
+        var list = new List<LogsTargetLevel>();
+        if (LogsBamCheckBox?.IsChecked == true) list.Add(LogsTargetLevel.BamDam);
+        if (LogsUserAssistCheckBox?.IsChecked == true) list.Add(LogsTargetLevel.UserAssist);
+        if (LogsShimcacheCheckBox?.IsChecked == true) list.Add(LogsTargetLevel.Shimcache);
+        if (LogsAmcacheCheckBox?.IsChecked == true) list.Add(LogsTargetLevel.Amcache);
+        return list;
+    }
+
+    private void UpdateTestLogsLabels()
+    {
+        var selected = GetSelectedLogsTargets();
+        var names = new List<string>();
+        foreach (var t in selected)
+        {
+            names.Add(t switch
+            {
+                LogsTargetLevel.BamDam => "BAM / DAM",
+                LogsTargetLevel.UserAssist => "UserAssist",
+                LogsTargetLevel.Shimcache => "Shimcache",
+                LogsTargetLevel.Amcache => "Amcache",
+                _ => t.ToString()
+            });
+        }
+
+        string summary = names.Count switch
+        {
+            0 => Loc.T("Ничего не выбрано", "None selected"),
+            4 => Loc.T("Все (4)", "All (4)"),
+            _ => string.Join(", ", names)
+        };
+
+        TestLogsSelectedBadge.Text = summary;
+        TestLogsTargetDesc.Text = selected.Count == 0
+            ? Loc.T("Выберите хотя бы один пункт в выпадающем списке.", "Select at least one target in the dropdown.")
+            : Loc.T($"Выбрано для удаления: {summary}", $"Selected for deletion: {summary}");
+
+        LogsDropdownButton.ApplyTemplate();
+        if (LogsDropdownButton.Template?.FindName("LogsDropdownSummaryText", LogsDropdownButton) is TextBlock tb)
+            tb.Text = summary;
+    }
+
+    private async void OnTestLogsDeleteClick(object sender, RoutedEventArgs e)
+    {
+        var targets = GetSelectedLogsTargets();
+        if (targets.Count == 0)
+        {
+            MessageBox.Show(
+                Loc.T("Выберите хотя бы один пункт в списке Logs.", "Select at least one target in Logs."),
+                "Trace Zero", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        TestLogsDeleteButton.IsEnabled = false;
+        AppendTestLog($"=== Logs ({string.Join(", ", targets)}) ===");
+
+        try
+        {
+            var (_, _, summary) = await Task.Run(() => TestToolsService.CleanLogsTargets(targets, AppendTestLog));
+            AppendTestLog($"[Logs] {summary}");
+        }
+        catch (Exception ex)
+        {
+            AppendTestLog($"[Logs] Error: {ex.Message}");
+        }
+        finally
+        {
+            TestLogsDeleteButton.IsEnabled = true;
+        }
+    }
+
+    private async void OnTestEventsCleanClick(object sender, RoutedEventArgs e)
+    {
+        TestEventsDeleteButton.IsEnabled = false;
+        BusyOverlay.Visibility = Visibility.Visible;
+        AppendTestLog("=== Events cleaner ===");
+
+        try
+        {
+            var (_, _, summary) = await Task.Run(() => TestToolsService.CleanEvents(AppendTestLog));
+            AppendTestLog($"[Events] {summary}");
+        }
+        catch (Exception ex)
+        {
+            AppendTestLog($"[Events] Error: {ex.Message}");
+        }
+        finally
+        {
+            BusyOverlay.Visibility = Visibility.Collapsed;
+            TestEventsDeleteButton.IsEnabled = true;
+        }
+    }
+
+    private async void OnTestInterfileClick(object sender, RoutedEventArgs e)
+    {
+        bool cleanEtw = InterfileEtwCheckBox.IsChecked == true;
+        bool cleanSearch = InterfileSearchCheckBox.IsChecked == true;
+        InterfileWindow window = _appSettings.InterfileTimeWindow;
+
+        TestInterfileDeleteButton.IsEnabled = false;
+        AppendTestLog($"=== Interfile ({window}, ETW={cleanEtw}, Search={cleanSearch}) ===");
+
+        try
+        {
+            var (_, _, summary) = await Task.Run(() =>
+                TestToolsService.RunInterfile(window, cleanEtw, cleanSearch, AppendTestLog));
+            AppendTestLog($"[Interfile] {summary}");
+        }
+        catch (Exception ex)
+        {
+            AppendTestLog($"[Interfile] Error: {ex.Message}");
+        }
+        finally
+        {
+            TestInterfileDeleteButton.IsEnabled = true;
+        }
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!_isExiting)
+        {
+            e.Cancel = true;
+            Hide();
+            if (!_trayBalloonShown)
+            {
+                _trayBalloonShown = true;
+                _trayService?.ShowMinimizedBalloon();
+            }
+            return;
+        }
+
+        _trayService?.Dispose();
+        base.OnClosing(e);
+    }
+
+    private void AppendTestLog(string message)
+    {
+        string line = $"[{DateTime.Now:HH:mm:ss}] {message}";
+        if (_appSettings.BetaUnlocked && _appSettings.SaveLogsEnabled)
+            AppSettingsService.AppendLogToDisk(line);
+
+        Dispatcher.Invoke(() =>
+        {
+            TestLogBox.AppendText($"{line}{Environment.NewLine}");
+            TestLogBox.ScrollToEnd();
+        });
+    }
 
     private static SolidColorBrush MakeBrush(string hex)
     {

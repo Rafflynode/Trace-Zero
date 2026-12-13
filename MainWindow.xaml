@@ -9,40 +9,38 @@
         MinHeight="700" MaxHeight="800"
         MinWidth="1100" MaxWidth="1260"
         WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
         Background="{DynamicResource WindowBgBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}">
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="240"/>
+            <ColumnDefinition Width="250"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- Сайдбар -->
+        <!-- Сайдбар (Win11 Settings style) -->
         <Border Grid.Column="0"
                 Background="{DynamicResource SidebarBgBrush}"
-                BorderBrush="{DynamicResource BorderSubtleBrush}"
-                BorderThickness="0,0,1,0"
-                Padding="16,20">
+                Padding="14,18,10,16">
             <DockPanel LastChildFill="False">
-                <StackPanel DockPanel.Dock="Top" Margin="4,0,4,24">
+                <StackPanel DockPanel.Dock="Top" Margin="6,0,6,20">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="40" Height="40" CornerRadius="12" Background="{DynamicResource AccentBrush}">
+                        <Border Width="36" Height="36" CornerRadius="8" Background="{DynamicResource AccentBrush}">
                             <TextBlock Text="TZ"
                                        Foreground="#FFFFFF"
-                                       FontWeight="ExtraBold"
-                                       FontSize="15"
+                                       FontWeight="Bold"
+                                       FontSize="14"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center"/>
                         </Border>
                         <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="Trace Zero"
-                                       FontSize="18"
-                                       FontWeight="ExtraBold"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Privacy &amp; Traces"
+                            <TextBlock Text="Privacy &amp; System"
                                        FontSize="11.5"
-                                       FontWeight="Medium"
                                        Foreground="{DynamicResource TextSecondaryBrush}"/>
                         </StackPanel>
                     </StackPanel>
@@ -52,42 +50,57 @@
                 <StackPanel DockPanel.Dock="Top">
                     <RadioButton x:Name="NavCleanup"
                                  Content="Очистка"
+                                 Tag="&#xE74D;"
                                  Style="{StaticResource NavRadioButtonStyle}"
                                  IsChecked="True"
                                  Checked="OnNavigationChanged"/>
 
                     <RadioButton x:Name="NavSystemFolders"
                                  Content="Системные папки"
+                                 Tag="&#xE8B7;"
                                  Style="{StaticResource NavRadioButtonStyle}"
                                  Checked="OnNavigationChanged"/>
 
                     <RadioButton x:Name="NavDisks"
                                  Content="Диски"
+                                 Tag="&#xEDA2;"
                                  Style="{StaticResource NavRadioButtonStyle}"
                                  Checked="OnNavigationChanged"/>
 
                     <RadioButton x:Name="NavSteam"
                                  Content="Steam"
+                                 Tag="&#xE7FC;"
                                  Style="{StaticResource NavRadioButtonStyle}"
                                  Checked="OnNavigationChanged"/>
 
+                    <RadioButton x:Name="NavTest"
+                                 Content="Test"
+                                 Tag="&#xE9D9;"
+                                 Style="{StaticResource NavRadioButtonStyle}"
+                                 Checked="OnNavigationChanged"/>
+
+                    <Separator Background="{DynamicResource BorderSubtleBrush}" Margin="8,8"/>
+
                     <RadioButton x:Name="NavSettings"
                                  Content="Настройки"
+                                 Tag="&#xE713;"
                                  Style="{StaticResource NavRadioButtonStyle}"
                                  Checked="OnNavigationChanged"/>
 
                     <RadioButton x:Name="NavAbout"
                                  Content="О программе"
+                                 Tag="&#xE946;"
                                  Style="{StaticResource NavRadioButtonStyle}"
                                  Checked="OnNavigationChanged"/>
                 </StackPanel>
 
                 <!-- Блок прав администратора -->
-                <Border DockPanel.Dock="Bottom"
-                        Background="{DynamicResource SurfaceAltBgBrush}"
+                <Border x:Name="AdminStatusCard"
+                        DockPanel.Dock="Bottom"
+                        Background="{DynamicResource CardBgBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="1"
-                        CornerRadius="12"
+                        CornerRadius="8"
                         Padding="12">
                     <StackPanel>
                         <TextBlock x:Name="AdminStatusTitle"
@@ -151,9 +164,9 @@
                                 <Border Background="{DynamicResource CardBgBrush}"
                                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="16"
+                                        CornerRadius="8"
                                         Padding="14"
-                                        Margin="6"
+                                        Margin="5"
                                         Width="260"
                                         Height="152">
                                     <Grid>
@@ -168,13 +181,16 @@
                                             <Border Background="{DynamicResource SurfaceAltBgBrush}"
                                                     BorderBrush="{DynamicResource BorderSubtleBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="10"
-                                                    Padding="8,5"
+                                                    CornerRadius="6"
+                                                    Padding="7,5"
                                                     HorizontalAlignment="Left"
                                                     VerticalAlignment="Center"
                                                     ToolTip="{Binding ModifierTooltip}"
                                                     Cursor="Help">
-                                                <Ellipse Width="10" Height="10" Fill="{Binding ModifierBrush}"/>
+                                                <TextBlock Text="{Binding IconGlyph}"
+                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                           FontSize="15"
+                                                           Foreground="{DynamicResource AccentBrush}"/>
                                             </Border>
 
                                             <CheckBox IsChecked="{Binding IsEnabled, Mode=TwoWay}"
@@ -601,10 +617,11 @@
                                Margin="0,0,0,14"
                                Foreground="{DynamicResource TextPrimaryBrush}"/>
 
+                    <!-- Save logs (Beta) -->
                     <Border Background="{DynamicResource CardBgBrush}"
                             BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="1"
-                            CornerRadius="14"
+                            CornerRadius="8"
                             Padding="16"
                             Margin="0,0,0,12">
                         <Grid>
@@ -613,29 +630,36 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Margin="0,0,16,0">
-                                <TextBlock x:Name="BasicCleanupTitle"
-                                           Text="Базовая очистка"
-                                           FontSize="15.5"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                <TextBlock x:Name="BasicCleanupDesc"
-                                           Text="Очистка Корзины + выбранного режима History браузера."
-                                           FontSize="12.5"
-                                           TextWrapping="Wrap"
-                                           Margin="0,3,0,5"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
-                                <TextBlock x:Name="BasicCleanupStatusText"
-                                           Text=""
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="SaveLogsTitle"
+                                               Text="Save logs"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <Border Background="{DynamicResource SurfaceAltBgBrush}"
+                                            CornerRadius="4"
+                                            Padding="6,2"
+                                            Margin="8,0,0,0"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="BETA"
+                                                   FontSize="10"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource AccentBrush}"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock x:Name="SaveLogsDesc"
+                                           Text="Сохранять журнал удалений в C:\Traze\Logs.txt"
                                            FontSize="12"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource AccentBrush}"/>
+                                           TextWrapping="Wrap"
+                                           Margin="0,3,0,0"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
                             </StackPanel>
-                            <Button x:Name="BasicCleanupButton"
-                                    Grid.Column="1"
-                                    Content="Базовая очистка"
-                                    Style="{StaticResource PrimaryButtonStyle}"
-                                    VerticalAlignment="Center"
-                                    Click="OnBasicCleanupClick"/>
+                            <CheckBox x:Name="SaveLogsSwitch"
+                                      Grid.Column="1"
+                                      Style="{StaticResource ToggleSwitchStyle}"
+                                      VerticalAlignment="Center"
+                                      IsEnabled="False"
+                                      Click="OnSaveLogsToggleClick"/>
                         </Grid>
                     </Border>
 
@@ -807,6 +831,106 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Interfile -->
+                    <Border Background="{DynamicResource CardBgBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="14"
+                            Padding="16"
+                            Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="240"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock x:Name="InterfileSettingsTitle"
+                                           Text="Interfile — период очистки Timeline"
+                                           FontSize="14.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <TextBlock x:Name="InterfileSettingsDesc"
+                                           Text="За какой последний период удалять записи из ActivitiesCache.db"
+                                           FontSize="12"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </StackPanel>
+                            <ComboBox x:Name="InterfileWindowComboBox"
+                                      Grid.Column="1"
+                                      VerticalAlignment="Center"
+                                      SelectedIndex="2"
+                                      SelectionChanged="OnInterfileWindowChanged">
+                                <ComboBoxItem x:Name="Interfile1hItem" Content="За последний 1 час" Tag="Hour1"/>
+                                <ComboBoxItem x:Name="Interfile12hItem" Content="За последние 12 часов" Tag="Hours12"/>
+                                <ComboBoxItem x:Name="Interfile1dItem" Content="За последний 1 день" Tag="Day1"/>
+                                <ComboBoxItem x:Name="Interfile2dItem" Content="За последние 2 дня" Tag="Days2"/>
+                                <ComboBoxItem x:Name="Interfile1wItem" Content="За последнюю 1 неделю" Tag="Week1"/>
+                            </ComboBox>
+                        </Grid>
+                    </Border>
+
+                    <!-- AutoClear -->
+                    <Border Background="{DynamicResource CardBgBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="14"
+                            Padding="16"
+                            Margin="0,0,0,12">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock x:Name="AutoClearTitle"
+                                               Text="AutoClear"
+                                               FontSize="15"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock x:Name="AutoClearDesc"
+                                               Text="При открытии папки в Проводнике содержимое указанных файлов стирается, а сам файл остаётся. Работает в фоне даже после закрытия окна."
+                                               FontSize="12"
+                                               TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </StackPanel>
+                                <CheckBox x:Name="AutoClearSwitch"
+                                          Grid.Column="1"
+                                          Style="{StaticResource ToggleSwitchStyle}"
+                                          VerticalAlignment="Center"
+                                          Click="OnAutoClearToggleClick"/>
+                            </Grid>
+
+                            <TextBlock x:Name="AutoClearAgentStatusText"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,10"
+                                       Foreground="{DynamicResource AccentBrush}"/>
+
+                            <ListBox x:Name="AutoClearFilesListBox"
+                                     Height="96"
+                                     Background="{DynamicResource SurfaceAltBgBrush}"
+                                     BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                     BorderThickness="1"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     FontFamily="Consolas"
+                                     FontSize="12"
+                                     Margin="0,0,0,10"/>
+
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="AddAutoClearFileButton"
+                                        Content="Добавить файл"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Margin="0,0,8,0"
+                                        Click="OnAddAutoClearFileClick"/>
+                                <Button x:Name="RemoveAutoClearFileButton"
+                                        Content="Удалить выбранный"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="OnRemoveAutoClearFileClick"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
                     <Border Background="{DynamicResource CardBgBrush}"
                             BorderBrush="{DynamicResource BorderSubtleBrush}"
                             BorderThickness="1"
@@ -857,6 +981,280 @@
                 </StackPanel>
             </ScrollViewer>
 
+            <!-- 5.5 TEST -->
+            <Grid x:Name="TestView" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="130"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock x:Name="TestHeaderTitle"
+                           Grid.Row="0"
+                           Text="Test"
+                           FontSize="23"
+                           FontWeight="Bold"
+                           Margin="0,0,0,14"
+                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
+                    <StackPanel>
+                        <!-- 1. Logs (с слайдером выбора цели) -->
+                        <Border Background="{DynamicResource CardBgBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="18,14"
+                                Margin="0,0,0,10">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0"
+                                               Text="&#xE7C1;"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="20"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,14,0"
+                                               Foreground="{DynamicResource AccentBrush}"/>
+                                    <StackPanel Grid.Column="1" Margin="0,0,16,0">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="Logs"
+                                                       FontSize="15"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                            <Border Background="{DynamicResource SurfaceAltBgBrush}"
+                                                    CornerRadius="6"
+                                                    Padding="8,2"
+                                                    Margin="10,0,0,0">
+                                                <TextBlock x:Name="TestLogsSelectedBadge"
+                                                           Text="BAM / DAM"
+                                                           FontSize="11.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource AccentBrush}"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock x:Name="TestLogsTargetDesc"
+                                                   Text="Background Activity Moderator (BAM / DAM)"
+                                                   FontSize="12"
+                                                   Margin="0,3,0,0"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    </StackPanel>
+                                    <Button x:Name="TestLogsDeleteButton"
+                                            Grid.Column="2"
+                                            Content="Удалить"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            VerticalAlignment="Center"
+                                            Click="OnTestLogsDeleteClick"/>
+                                </Grid>
+
+                                <Grid Margin="34,12,0,0">
+                                    <ToggleButton x:Name="LogsDropdownButton"
+                                                  Height="34"
+                                                  Padding="12,0"
+                                                  Background="{DynamicResource SurfaceAltBgBrush}"
+                                                  BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                  BorderThickness="1"
+                                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                                  HorizontalContentAlignment="Stretch"
+                                                  Cursor="Hand">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border Background="{TemplateBinding Background}"
+                                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                                        CornerRadius="6"
+                                                        Padding="{TemplateBinding Padding}">
+                                                    <Grid>
+                                                        <TextBlock x:Name="LogsDropdownSummaryText"
+                                                                   Text="BAM / DAM"
+                                                                   VerticalAlignment="Center"
+                                                                   FontSize="13"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                        <TextBlock Text="&#xE70D;"
+                                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                   FontSize="11"
+                                                                   HorizontalAlignment="Right"
+                                                                   VerticalAlignment="Center"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                    </Grid>
+                                                </Border>
+                                            </ControlTemplate>
+                                        </ToggleButton.Template>
+                                    </ToggleButton>
+
+                                    <Popup x:Name="LogsDropdownPopup"
+                                           IsOpen="{Binding IsChecked, ElementName=LogsDropdownButton, Mode=TwoWay}"
+                                           PlacementTarget="{Binding ElementName=LogsDropdownButton}"
+                                           Placement="Bottom"
+                                           StaysOpen="False"
+                                           AllowsTransparency="True">
+                                        <Border Background="{DynamicResource CardBgBrush}"
+                                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="12"
+                                                Margin="0,4,0,0"
+                                                MinWidth="{Binding ActualWidth, ElementName=LogsDropdownButton}">
+                                            <StackPanel>
+                                                <CheckBox x:Name="LogsBamCheckBox"
+                                                          Content="BAM / DAM (Background Activity Moderator)"
+                                                          Style="{StaticResource PrettyCheckBoxStyle}"
+                                                          IsChecked="True"
+                                                          Checked="OnLogsTargetCheckChanged"
+                                                          Unchecked="OnLogsTargetCheckChanged"
+                                                          Margin="0,0,0,8"/>
+                                                <CheckBox x:Name="LogsUserAssistCheckBox"
+                                                          Content="UserAssist (Explorer\UserAssist)"
+                                                          Style="{StaticResource PrettyCheckBoxStyle}"
+                                                          Checked="OnLogsTargetCheckChanged"
+                                                          Unchecked="OnLogsTargetCheckChanged"
+                                                          Margin="0,0,0,8"/>
+                                                <CheckBox x:Name="LogsShimcacheCheckBox"
+                                                          Content="Shimcache (AppCompatCache)"
+                                                          Style="{StaticResource PrettyCheckBoxStyle}"
+                                                          Checked="OnLogsTargetCheckChanged"
+                                                          Unchecked="OnLogsTargetCheckChanged"
+                                                          Margin="0,0,0,8"/>
+                                                <CheckBox x:Name="LogsAmcacheCheckBox"
+                                                          Content="Amcache (Amcache.hve)"
+                                                          Style="{StaticResource PrettyCheckBoxStyle}"
+                                                          Checked="OnLogsTargetCheckChanged"
+                                                          Unchecked="OnLogsTargetCheckChanged"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Popup>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 2. Events cleaner -->
+                        <Border Background="{DynamicResource CardBgBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="18,14"
+                                Margin="0,0,0,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="&#xE7BA;"
+                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="20"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,14,0"
+                                           Foreground="{DynamicResource AccentBrush}"/>
+                                <StackPanel Grid.Column="1" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Events cleaner"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock x:Name="TestEventsDesc"
+                                               Text="Очистка журналов событий Windows (C:\Windows\System32\winevt\Logs / eventvwr.msc)."
+                                               FontSize="12"
+                                               Margin="0,3,0,0"
+                                               TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </StackPanel>
+                                <Button x:Name="TestEventsDeleteButton"
+                                        Grid.Column="2"
+                                        Content="Удалить"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        VerticalAlignment="Center"
+                                        Click="OnTestEventsCleanClick"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- 3. Interfile + подгалочки ETW и Windows Search -->
+                        <Border Background="{DynamicResource CardBgBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="18,14"
+                                Margin="0,0,0,10">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0"
+                                               Text="&#xE81C;"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="20"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,14,0"
+                                               Foreground="{DynamicResource AccentBrush}"/>
+                                    <StackPanel Grid.Column="1" Margin="0,0,16,0">
+                                        <TextBlock Text="Interfile"
+                                                   FontSize="15"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                        <TextBlock x:Name="TestInterfileDesc"
+                                                   Text="Удаление записей ActivitiesCache.db за период, выбранный в Настройках."
+                                                   FontSize="12"
+                                                   Margin="0,3,0,0"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    </StackPanel>
+                                    <Button x:Name="TestInterfileDeleteButton"
+                                            Grid.Column="2"
+                                            Content="Удалить"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            VerticalAlignment="Center"
+                                            Click="OnTestInterfileClick"/>
+                                </Grid>
+
+                                <Border Background="{DynamicResource SurfaceAltBgBrush}"
+                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="12"
+                                        Margin="34,12,0,0">
+                                    <StackPanel>
+                                        <CheckBox x:Name="InterfileEtwCheckBox"
+                                                  Content="ETW (Event Tracing for Windows)"
+                                                  Style="{StaticResource PrettyCheckBoxStyle}"
+                                                  Margin="0,0,0,8"/>
+                                        <CheckBox x:Name="InterfileSearchCheckBox"
+                                                  Content="Кэш индексации Windows Search (Windows.edb / Windows.db)"
+                                                  Style="{StaticResource PrettyCheckBoxStyle}"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <Border Grid.Row="2"
+                        Background="{DynamicResource CardBgBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="10"
+                        Margin="0,10,0,0">
+                    <TextBox x:Name="TestLogBox"
+                             IsReadOnly="True"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             FontFamily="Consolas"
+                             FontSize="11.5"
+                             Foreground="{DynamicResource TextSecondaryBrush}"/>
+                </Border>
+            </Grid>
+
             <!-- 6. О ПРОГРАММЕ -->
             <Grid x:Name="AboutView" Visibility="Collapsed">
                 <StackPanel MaxWidth="640" HorizontalAlignment="Left">
@@ -906,7 +1304,7 @@
                                            FontWeight="SemiBold"
                                            Foreground="{DynamicResource TextSecondaryBrush}"/>
                                 <TextBlock Grid.Column="1"
-                                           Text="1.2.0 (.NET 9 WPF)"
+                                           Text="1.2.3 (.NET 9 WPF)"
                                            FontSize="14"
                                            FontWeight="Bold"
                                            Foreground="{DynamicResource TextPrimaryBrush}"/>
@@ -952,11 +1350,84 @@
                                         Foreground="{DynamicResource AccentBrush}"
                                         Click="OnOpenGitHubClick"/>
                             </Grid>
+
+                            <Separator Background="{DynamicResource BorderSubtleBrush}" Margin="0,16,0,16"/>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="BetaCodeLabel"
+                                           Text="Beta-код:"
+                                           FontSize="14"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBox x:Name="BetaCodeTextBox"
+                                         Grid.Column="1"
+                                         Height="32"
+                                         Padding="10,5"
+                                         VerticalContentAlignment="Center"
+                                         Background="{DynamicResource SurfaceAltBgBrush}"
+                                         BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                         BorderThickness="1"
+                                         Foreground="{DynamicResource TextPrimaryBrush}"
+                                         Margin="0,0,8,0"
+                                         KeyDown="OnBetaCodeKeyDown"/>
+                                <Button x:Name="ActivateBetaButton"
+                                        Grid.Column="2"
+                                        Content="Активировать"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="OnActivateBetaClick"/>
+                            </Grid>
+                            <TextBlock x:Name="BetaStatusText"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Margin="170,6,0,0"
+                                       Foreground="{DynamicResource AccentBrush}"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
             </Grid>
 
+        </Grid>
+
+        <!-- Блокирующий оверлей для длительных операций (Events cleaner) -->
+        <Grid x:Name="BusyOverlay"
+              Grid.ColumnSpan="2"
+              Panel.ZIndex="99"
+              Background="#D9000000"
+              Visibility="Collapsed">
+            <Border Background="{DynamicResource CardBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="28,24"
+                    Width="430"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel>
+                    <TextBlock x:Name="BusyTitleText"
+                               Text="Очистка журналов событий..."
+                               FontSize="17"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <TextBlock x:Name="BusyDescText"
+                               Text="Идёт обработка и удаление журналов Windows. Пожалуйста, подождите от 15 секунд до 5 минут."
+                               FontSize="12.5"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               Margin="0,8,0,18"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                    <ProgressBar IsIndeterminate="True"
+                                 Height="6"
+                                 Foreground="{DynamicResource AccentBrush}"
+                                 Background="{DynamicResource SurfaceAltBgBrush}"/>
+                </StackPanel>
+            </Border>
         </Grid>
     </Grid>
 </Window>

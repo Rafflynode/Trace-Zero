@@ -1,5 +1,7 @@
 using System.Windows.Media;
 
+using Brush = System.Windows.Media.Brush;
+
 namespace LNX.Models;
 
 public class DriveItem

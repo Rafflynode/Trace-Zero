@@ -50,6 +50,7 @@ public static class CleanerService
             CleanupCategory.UsnJournal => CleanUsnJournal(log),
             CleanupCategory.ShadowCopies => CleanShadowCopies(log),
             CleanupCategory.RecycleBin => EmptyRecycleBin(log),
+            CleanupCategory.Srum => CleanSrum(log),
             _ => new CleanupResult(0, 0, "Unknown")
         };
     }
@@ -849,6 +850,56 @@ public static class CleanerService
         }
 
         return new CleanupResult(removed, failed, Loc.T($"Объектов: {removed}", $"Items: {removed}"));
+    }
+
+    private static CleanupResult CleanSrum(Action<string> log)
+    {
+        if (!IsAdministrator())
+        {
+            log(Loc.T("[SRUM] Требуются права администратора.", "[SRUM] Administrator privileges required."));
+            return new CleanupResult(0, 1, Loc.T("Нужен админ", "Admin required"));
+        }
+
+        string sruDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            "System32", "sru");
+
+        if (!Directory.Exists(sruDir))
+            return new CleanupResult(0, 0, Loc.T("Не найдено", "Not found"));
+
+        int removed = 0;
+        int failed = 0;
+
+        RunHidden("sc.exe", "stop dps", timeoutMs: 8000);
+        Thread.Sleep(800);
+
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(sruDir))
+            {
+                if (TryDeleteFile(file))
+                {
+                    removed++;
+                    log($"[SRUM] Deleted {Path.GetFileName(file)}");
+                }
+                else
+                {
+                    failed++;
+                    log($"[SRUM] Locked/Failed: {Path.GetFileName(file)}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            failed++;
+            log($"[SRUM] {ex.Message}");
+        }
+        finally
+        {
+            RunHidden("sc.exe", "start dps", timeoutMs: 5000);
+        }
+
+        return new CleanupResult(removed, failed, Loc.T($"Файлов: {removed}", $"Files: {removed}"));
     }
 
     private static CleanupResult CleanBrowserHistory(

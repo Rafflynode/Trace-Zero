@@ -2,6 +2,9 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
 
+using Brush = System.Windows.Media.Brush;
+using Brushes = System.Windows.Media.Brushes;
+
 namespace LNX.Models;
 
 public enum CleanupCategory
@@ -19,7 +22,8 @@ public enum CleanupCategory
     DnsCache,
     UsnJournal,
     ShadowCopies,
-    RecycleBin
+    RecycleBin,
+    Srum
 }
 
 public enum BrowserHistoryMode
@@ -36,6 +40,7 @@ public class CleanupOption : INotifyPropertyChanged
     private string _description = "";
     private string _statusText = "";
     private string _modifierTooltip = "";
+    private string _iconGlyph = "\uE74D";
     private Brush _modifierBrush = Brushes.LimeGreen;
 
     public required CleanupCategory Category { get; init; }
@@ -82,6 +87,12 @@ public class CleanupOption : INotifyPropertyChanged
     {
         get => _modifierTooltip;
         set { _modifierTooltip = value; OnPropertyChanged(); }
+    }
+
+    public string IconGlyph
+    {
+        get => _iconGlyph;
+        set { _iconGlyph = value; OnPropertyChanged(); }
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

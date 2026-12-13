@@ -2,10 +2,35 @@ using System.Windows;
 using System.Windows.Media;
 using Microsoft.Win32;
 
+using LNX.Services;
+
+using Application = System.Windows.Application;
+
 namespace LNX;
 
 public partial class App : Application
 {
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        if (e.Args.Contains(AutoClearService.AgentArgument, StringComparer.OrdinalIgnoreCase))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            AutoClearService.RunAgentLoop();
+            Shutdown();
+            return;
+        }
+
+        base.OnStartup(e);
+
+        var settings = AppSettingsService.Load();
+        if (settings.AutoClearEnabled)
+            AutoClearService.EnsureAgentRunning();
+
+        var mainWindow = new MainWindow();
+        MainWindow = mainWindow;
+        mainWindow.Show();
+    }
+
     public void ApplyTheme(string? tag)
     {
         ThemeMode = tag switch
@@ -24,29 +49,29 @@ public partial class App : Application
 
         if (isDark)
         {
-            SetBrush("WindowBgBrush", "#0B1120");
-            SetBrush("SidebarBgBrush", "#111827");
-            SetBrush("CardBgBrush", "#162033");
-            SetBrush("SurfaceAltBgBrush", "#1E293B");
-            SetBrush("BorderSubtleBrush", "#293548");
-            SetBrush("TextPrimaryBrush", "#F8FAFC");
-            SetBrush("TextSecondaryBrush", "#94A3B8");
-            SetBrush("AccentBrush", "#3B82F6");
-            SetBrush("AccentHoverBrush", "#2563EB");
-            SetBrush("SwitchOffTrackBrush", "#334155");
+            SetBrush("WindowBgBrush", "#202020");
+            SetBrush("SidebarBgBrush", "#202020");
+            SetBrush("CardBgBrush", "#2B2B2B");
+            SetBrush("SurfaceAltBgBrush", "#333333");
+            SetBrush("BorderSubtleBrush", "#3D3D3D");
+            SetBrush("TextPrimaryBrush", "#FFFFFF");
+            SetBrush("TextSecondaryBrush", "#C7C7C7");
+            SetBrush("AccentBrush", "#0078D4");
+            SetBrush("AccentHoverBrush", "#1A86D9");
+            SetBrush("SwitchOffTrackBrush", "#6B6B6B");
         }
         else
         {
-            SetBrush("WindowBgBrush", "#F1F4F9");
-            SetBrush("SidebarBgBrush", "#FFFFFF");
+            SetBrush("WindowBgBrush", "#F3F3F3");
+            SetBrush("SidebarBgBrush", "#F3F3F3");
             SetBrush("CardBgBrush", "#FFFFFF");
-            SetBrush("SurfaceAltBgBrush", "#E9EEF6");
-            SetBrush("BorderSubtleBrush", "#D7DFEC");
-            SetBrush("TextPrimaryBrush", "#0F172A");
-            SetBrush("TextSecondaryBrush", "#5B677D");
-            SetBrush("AccentBrush", "#2563EB");
-            SetBrush("AccentHoverBrush", "#1D4ED8");
-            SetBrush("SwitchOffTrackBrush", "#CBD5E1");
+            SetBrush("SurfaceAltBgBrush", "#EAEAEA");
+            SetBrush("BorderSubtleBrush", "#E2E2E2");
+            SetBrush("TextPrimaryBrush", "#1A1A1A");
+            SetBrush("TextSecondaryBrush", "#5F5F5F");
+            SetBrush("AccentBrush", "#0067C0");
+            SetBrush("AccentHoverBrush", "#005A9E");
+            SetBrush("SwitchOffTrackBrush", "#868686");
         }
     }
 
