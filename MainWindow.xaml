@@ -758,6 +758,29 @@
                                 </ComboBox>
                             </Grid>
 
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock x:Name="FullBrowserCookiesTitle"
+                                               Text="Удалять Cookies в Full Browser Clear"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                    <TextBlock x:Name="FullBrowserCookiesDesc"
+                                               Text="Если выключить, авторизация на сайтах сохранится."
+                                               FontSize="12"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                </StackPanel>
+                                <CheckBox x:Name="FullBrowserCookiesSwitch"
+                                          Grid.Column="1"
+                                          Style="{StaticResource ToggleSwitchStyle}"
+                                          VerticalAlignment="Center"
+                                          Click="OnFullBrowserCookiesClick"/>
+                            </Grid>
+
                             <Border Background="{DynamicResource SurfaceAltBgBrush}"
                                     CornerRadius="10"
                                     Padding="10">

@@ -19,6 +19,7 @@ public sealed class AppSettingsData
     public InterfileWindow InterfileTimeWindow { get; set; } = InterfileWindow.Day1;
     public bool BetaUnlocked { get; set; }
     public bool SaveLogsEnabled { get; set; }
+    public bool FullBrowserDeleteCookies { get; set; } = true;
 }
 
 public static class AppSettingsService

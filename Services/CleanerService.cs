@@ -32,7 +32,8 @@ public static class CleanerService
         CleanupCategory category,
         string selectedBrowserTag,
         BrowserHistoryMode historyMode,
-        Action<string> log)
+        Action<string> log,
+        bool fullBrowserDeleteCookies = true)
     {
         return category switch
         {
@@ -41,7 +42,7 @@ public static class CleanerService
             CleanupCategory.Recent => CleanRecent(log),
             CleanupCategory.Prefetch => CleanPrefetch(log),
             CleanupCategory.BrowserHistory => CleanBrowserHistory(selectedBrowserTag, historyMode, log),
-            CleanupCategory.FullBrowserClear => CleanFullBrowser(selectedBrowserTag, log),
+            CleanupCategory.FullBrowserClear => CleanFullBrowser(selectedBrowserTag, fullBrowserDeleteCookies, log),
             CleanupCategory.LastActivityView => CleanLastActivityView(log),
             CleanupCategory.CliAndRunHistory => CleanCliAndRunHistory(log),
             CleanupCategory.Notifications => CleanNotifications(log),
@@ -765,7 +766,7 @@ public static class CleanerService
         }
     }
 
-    private static CleanupResult CleanFullBrowser(string selectedBrowserTag, Action<string> log)
+    private static CleanupResult CleanFullBrowser(string selectedBrowserTag, bool deleteCookies, Action<string> log)
     {
         int removed = 0;
         int failed = 0;
@@ -777,7 +778,7 @@ public static class CleanerService
             return new CleanupResult(0, 0, Loc.T("Не найдено", "Not found"));
         }
 
-        string[] chromiumFiles =
+        List<string> chromiumFiles =
         [
             "History", "History-journal", "History-wal", "History-shm",
             "Top Sites", "Top Sites-journal",
@@ -785,23 +786,41 @@ public static class CleanerService
             "Web Data", "Web Data-journal",
             "Favicons", "Favicons-journal",
             "Shortcuts", "Shortcuts-journal",
-            "Cookies", "Cookies-journal",
-            Path.Combine("Network", "Cookies"),
-            Path.Combine("Network", "Cookies-journal"),
             "Current Session", "Current Tabs", "Last Session", "Last Tabs"
         ];
+
+        if (deleteCookies)
+        {
+            chromiumFiles.AddRange([
+                "Cookies", "Cookies-journal",
+                Path.Combine("Network", "Cookies"),
+                Path.Combine("Network", "Cookies-journal")
+            ]);
+        }
 
         string[] chromiumDirs =
         [
             "Cache", "Code Cache", "GPUCache", "Sessions", "Session Storage", "Service Worker"
         ];
 
-        string[] firefoxFiles =
+        List<string> firefoxFiles =
         [
-            "cookies.sqlite", "cookies.sqlite-wal", "cookies.sqlite-shm",
             "formhistory.sqlite", "favicons.sqlite", "webappsstore.sqlite",
             "sessionstore.jsonlz4"
         ];
+
+        if (deleteCookies)
+        {
+            firefoxFiles.AddRange([
+                "cookies.sqlite", "cookies.sqlite-wal", "cookies.sqlite-shm"
+            ]);
+        }
+
+        if (!deleteCookies)
+        {
+            log(Loc.T("[FullBrowser] Cookies сохранены (отключено в Настройках).",
+                      "[FullBrowser] Cookies preserved (disabled in Settings)."));
+        }
 
         string[] firefoxDirs =
         [

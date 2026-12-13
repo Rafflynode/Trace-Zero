@@ -187,6 +187,12 @@ public partial class MainWindow : Window
         SaveLogsDesc.Text = Loc.T(
             "Сохранять журнал удалений в C:\\Traze\\Logs.txt",
             "Save deletion logs to C:\\Traze\\Logs.txt (unlock with Beta code in About).");
+        FullBrowserCookiesTitle.Text = Loc.T(
+            "Удалять Cookies в Full Browser Clear",
+            "Delete Cookies in Full Browser Clear");
+        FullBrowserCookiesDesc.Text = Loc.T(
+            "Если выключить, авторизация на сайтах сохранится.",
+            "When disabled, site logins are preserved.");
         BetaCodeLabel.Text = Loc.T("Beta-код:", "Beta code:");
         ActivateBetaButton.Content = Loc.T("Активировать", "Activate");
         RefreshBetaUiState();
@@ -545,6 +551,7 @@ public partial class MainWindow : Window
 
         string browserTag = _selectedBrowserTag;
         BrowserHistoryMode mode = _historyMode;
+        bool deleteCookies = _appSettings.FullBrowserDeleteCookies;
 
         AppendLog(Loc.T($"=== Старт очистки ({selected.Count}) ===", $"=== Cleanup started ({selected.Count}) ==="));
 
@@ -557,7 +564,7 @@ public partial class MainWindow : Window
             option.StatusText = Loc.T("Очистка...", "Cleaning...");
 
             var result = await Task.Run(() =>
-                CleanerService.Execute(option.Category, browserTag, mode, AppendLog));
+                CleanerService.Execute(option.Category, browserTag, mode, AppendLog, deleteCookies));
 
             totalRemoved += result.RemovedItems;
             totalFailed += result.FailedItems;
@@ -761,6 +768,7 @@ public partial class MainWindow : Window
 
         AutoClearSwitch.IsChecked = _appSettings.AutoClearEnabled;
         SaveLogsSwitch.IsChecked = _appSettings.SaveLogsEnabled;
+        FullBrowserCookiesSwitch.IsChecked = _appSettings.FullBrowserDeleteCookies;
 
         InterfileWindowComboBox.SelectedIndex = _appSettings.InterfileTimeWindow switch
         {
@@ -801,6 +809,12 @@ public partial class MainWindow : Window
         }
 
         _appSettings.SaveLogsEnabled = SaveLogsSwitch.IsChecked == true;
+        AppSettingsService.Save(_appSettings);
+    }
+
+    private void OnFullBrowserCookiesClick(object sender, RoutedEventArgs e)
+    {
+        _appSettings.FullBrowserDeleteCookies = FullBrowserCookiesSwitch.IsChecked == true;
         AppSettingsService.Save(_appSettings);
     }
 
