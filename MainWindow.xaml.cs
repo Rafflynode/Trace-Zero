@@ -26,6 +26,8 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<CleanupOption> _cleanupOptions = [];
     private readonly ObservableCollection<SystemFolderItem> _systemFolders = [];
     private readonly ObservableCollection<SteamAccountItem> _steamAccounts = [];
+    private readonly ObservableCollection<DataUsageAppItem> _dataUsageApps = [];
+    private List<DataUsageAppItem> _allDataUsageApps = [];
     private readonly ObservableCollection<string> _autoClearFiles = [];
 
     private AppSettingsData _appSettings = new();
@@ -48,6 +50,7 @@ public partial class MainWindow : Window
         InitCleanupOptions();
         InitSystemFolders();
         SteamAccountsControl.ItemsSource = _steamAccounts;
+        DataUsingControl.ItemsSource = _dataUsageApps;
         AutoClearFilesListBox.ItemsSource = _autoClearFiles;
         LoadAppSettingsIntoUi();
 
@@ -123,6 +126,8 @@ public partial class MainWindow : Window
         NavDisks.Content = Loc.T("Диски", "Disks");
         NavSteam.Content = "Steam";
         NavTest.Content = "Test";
+        NavDataUsing.Content = Loc.T("Использование данных", "Data usage");
+        DataUsingHeaderTitle.Text = Loc.T("Использование данных", "Data usage");
         NavSettings.Content = Loc.T("Настройки", "Settings");
         NavAbout.Content = Loc.T("О программе", "About");
 
@@ -179,6 +184,8 @@ public partial class MainWindow : Window
         TestLogsDeleteButton.Content = Loc.T("Удалить", "Delete");
         TestEventsDeleteButton.Content = Loc.T("Удалить", "Delete");
         TestInterfileDeleteButton.Content = Loc.T("Удалить", "Delete");
+        RefreshDataUsingButton.Content = Loc.T("Обновить", "Refresh");
+        DeleteDataUsingButton.Content = Loc.T("Удалить выбранные", "Delete selected");
         BusyTitleText.Text = Loc.T("Очистка журналов событий...", "Cleaning Event Logs...");
         BusyDescText.Text = Loc.T(
             "Идёт обработка и удаление журналов Windows. Пожалуйста, подождите от 15 секунд до 5 минут.",
@@ -513,6 +520,7 @@ public partial class MainWindow : Window
         DisksView.Visibility = NavDisks.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         SteamView.Visibility = NavSteam.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         TestView.Visibility = NavTest.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        DataUsingView.Visibility = NavDataUsing.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         AboutView.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
@@ -520,6 +528,8 @@ public partial class MainWindow : Window
             RefreshDrives();
         else if (NavSteam.IsChecked == true)
             _ = RefreshSteamAccountsAsync();
+        else if (NavDataUsing.IsChecked == true && _allDataUsageApps.Count == 0)
+            _ = RefreshDataUsingAsync();
         else if (NavSettings.IsChecked == true)
         {
             RefreshStatusBadges();
@@ -1060,6 +1070,62 @@ public partial class MainWindow : Window
         {
             TestInterfileDeleteButton.IsEnabled = true;
         }
+    }
+
+    private async void OnRefreshDataUsingClick(object sender, RoutedEventArgs e)
+        => await RefreshDataUsingAsync();
+
+    private async Task RefreshDataUsingAsync()
+    {
+        RefreshDataUsingButton.IsEnabled = false;
+        DataUsingStatusText.Text = Loc.T("Загрузка SRUM (Data Usage)...", "Loading SRUM (Data Usage)...");
+
+        var (items, msg) = await Task.Run(SrumDataUsageService.LoadApps);
+        _allDataUsageApps = items;
+        ApplyDataUsingFilter();
+        DataUsingStatusText.Text = msg;
+        RefreshDataUsingButton.IsEnabled = true;
+    }
+
+    private void OnDataUsingSearchChanged(object sender, TextChangedEventArgs e)
+        => ApplyDataUsingFilter();
+
+    private void ApplyDataUsingFilter()
+    {
+        string query = DataUsingSearchBox?.Text.Trim() ?? string.Empty;
+        _dataUsageApps.Clear();
+
+        foreach (var item in _allDataUsageApps)
+        {
+            if (string.IsNullOrEmpty(query) ||
+                item.AppName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                item.FullPath.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                _dataUsageApps.Add(item);
+            }
+        }
+    }
+
+    private async void OnDeleteDataUsingClick(object sender, RoutedEventArgs e)
+    {
+        var selectedIds = _allDataUsageApps.Where(x => x.IsSelected).Select(x => x.AppId).ToList();
+        if (selectedIds.Count == 0)
+        {
+            MessageBox.Show(
+                Loc.T("Выберите хотя бы одно приложение.", "Select at least one application."),
+                "Trace Zero", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        DeleteDataUsingButton.IsEnabled = false;
+        RefreshDataUsingButton.IsEnabled = false;
+        DataUsingStatusText.Text = Loc.T("Удаление выбранных записей...", "Deleting selected entries...");
+
+        var (_, msg) = await Task.Run(() => SrumDataUsageService.DeleteApps(selectedIds));
+        DataUsingStatusText.Text = msg;
+
+        await RefreshDataUsingAsync();
+        DeleteDataUsingButton.IsEnabled = true;
     }
 
     protected override void OnClosing(CancelEventArgs e)
